@@ -74,14 +74,14 @@ const THEMES = {
 // Content
 // ---------------------------------------------------------------------------
 
-const NAME = 'Armando Alguera';
+const NAME = 'Armando Alguera Arróliga';
 const ROLE = 'Full stack developer';
 const AFFILIATION = 'Systems Engineer · Universidad Americana · Managua, Nicaragua';
 const INTRO =
   'I build web applications end to end, from the database to the interface, mostly with ' +
   'TypeScript, Next.js and PostgreSQL, and also with Laravel. I work in an orderly ' +
   'way: I plan before I write code, and I like to understand how every part works inside.';
-const MICROTEXT = 'ARMANDO ALGUERA · FULL STACK DEVELOPER · MANAGUA · ';
+const MICROTEXT = 'ARMANDO ALGUERA ARRÓLIGA · FULL STACK DEVELOPER · MANAGUA · ';
 const STACK = 'TypeScript, React, Next.js, PostgreSQL, Laravel';
 const LINKEDIN = 'linkedin.com/in/armando-arroliga-37098034b';
 const CUE = 'View repository';
@@ -110,7 +110,7 @@ const WORK = [
     name: 'Elepé',
     text: 'A desktop record player for Spotify',
     meta: 'Personal · Rust, Tauri, TypeScript',
-    motif: { k: 11, copies: 6, spread: 0.62, terms: [[1, 1], [0.9, -10], [0.08, 23, 1.1]] },
+    motif: { k: 11, copies: 6, spread: 0.62, terms: [[1, 1], [1, -10], [0.08, 23, 1.6]] },
   },
 ];
 
@@ -131,7 +131,7 @@ const COL3 = 980; // third grid line
 const TOP = 82;
 const HEAD_H = 222; // name + role + affiliation
 const GAP = 44;
-const BAND_H = 110;
+const BAND_H = 60;
 const BAND_Y = TOP + HEAD_H + GAP;
 const INTRO_H = 4 * 36;
 const FOOT_H = 52;
@@ -187,13 +187,13 @@ const BAND = {
   x0: MARGIN,
   y0: BAND_Y + BAND_H / 2,
   length: W - 2 * MARGIN,
-  halfWidth: 48,
+  halfWidth: 24,
   bead: 140,
   beadDepth: 0.12,
   layers: [
-    { kind: 'wave', copies: 14, wavelength: 140, scale: 1, phase: 0, step: 2.5 },
-    { kind: 'wave', copies: 6, wavelength: 70, scale: 0.55, phase: 0.4, step: 1.6 },
-    { kind: 'edge', copies: 2, wavelength: 20, ripple: 2.6, scale: 1.08, phase: 0, step: 2 },
+    { kind: 'wave', copies: 6, wavelength: 140, scale: 1, phase: 0, step: 2.5 },
+    { kind: 'wave', copies: 3, wavelength: 70, scale: 0.55, phase: 0.4, step: 1.6 },
+    { kind: 'edge', copies: 1, wavelength: 20, ripple: 2.6, scale: 1.08, phase: 0, step: 2 },
   ],
 };
 
@@ -232,7 +232,7 @@ const band = (theme) => strokeGroup(theme, BAND.layers.flatMap(bandPaths));
 // the centre, so the rosette is filled rather than ring shaped. Copies span
 // only part of each sector, which keeps the outer contour lobed.
 function rosettePaths({ k, copies, spread, terms }) {
-  const cx = 1136, cy = MOTIF_BOX.y + MOTIF_BOX.height / 2, R = 74, samples = 720;
+  const cx = 1136, cy = MOTIF_BOX.y + MOTIF_BOX.height / 2, R = 56, samples = 720;
   const norm = terms.reduce((sum, [a]) => sum + a, 0);
   const paths = [];
   for (let c = 0; c < copies; c++) {
@@ -259,7 +259,7 @@ function motif(params, theme) {
   return (
     `<clipPath id="mbox"><rect x="${x + 60}" y="${y}" width="${width - 60}" height="${height}"/></clipPath>` +
     // A notch quieter than the band so the motif never fights the name.
-    strokeGroup(theme, rosettePaths(params), ' clip-path="url(#mbox)" opacity="0.75"')
+    strokeGroup(theme, rosettePaths(params), ' clip-path="url(#mbox)" opacity="0.5"')
   );
 }
 
@@ -463,7 +463,7 @@ async function introSlice(mode, act, unit) {
   }, [
     h('div', { height: HEAD_H, display: 'flex', flexDirection: 'column' }, [
       h('div', {
-        fontFamily: 'Archivo Narrow', fontWeight: 700, fontSize: 128, lineHeight: 1,
+        fontFamily: 'Archivo Narrow', fontWeight: 700, fontSize: 104, lineHeight: 1,
         color: t.name, marginLeft: -5,
       }, NAME),
       h('div', { fontSize: 30, fontWeight: 600, lineHeight: 1.2, marginTop: 22 }, ROLE),
