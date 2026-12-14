@@ -1,4 +1,6 @@
-// Renders the profile poster (light + dark) into assets/ using Satori.
+// Renders the profile as stacked full-width slices (light + dark) into
+// assets/ using Satori. The README stacks them into one framed object; the
+// project slices are separate images so each one can carry its own link.
 // Everything is deterministic except the "Latest" value, which reads the
 // GitHub public events API at render time.
 
@@ -82,57 +84,100 @@ const INTRO =
 const MICROTEXT = 'ARMANDO ALGUERA · FULL STACK DEVELOPER · MANAGUA · ';
 const STACK = 'TypeScript, React, Next.js, PostgreSQL, PHP, Laravel';
 const ELSEWHERE = ['linkedin.com/in/armando-arroliga-37098034b', `github.com/${USER}`];
+const CUE = 'View repository';
 
-const PROJECTS = [
+// Slices below the intro, top to bottom. `kind` picks the layout.
+const WORK = [
   {
+    id: 'justifia',
+    kind: 'project',
     name: 'Justifia',
     text: 'Absence justification management system',
     meta: 'Thesis · Next.js, TypeScript, PostgreSQL',
+    motif: 'rosette',
   },
   {
+    id: 'justifia-laravel',
+    kind: 'subentry',
+    name: 'Justifia · Laravel edition',
+    text: 'The first version: Laravel 12, MySQL, Apache on Ubuntu',
+  },
+  {
+    id: 'elepe',
+    kind: 'project',
     name: 'Elepé',
     text: 'A desktop record player for Spotify',
     meta: 'Personal · Rust, Tauri, TypeScript',
-  },
-  {
-    name: 'Business Intelligence',
-    text: 'Data warehouses, ETL and dashboards',
-    meta: 'Academic · SQL Server, SSIS, Power BI',
+    motif: 'rope',
   },
 ];
 
 // ---------------------------------------------------------------------------
-// Grid. Fixed block heights keep the band position known to the underlay.
+// Grid. Every slice is 1280 wide and shares the same margins and frame, so
+// the stack reads as one object. Fixed block heights keep graphic positions
+// known to the underlay.
 // ---------------------------------------------------------------------------
 
 const W = 1280;
-const FRAME = 24; // microtext frame inset
+const FRAME = 24; // microtext frame line (distance from the outer edge)
+const CORNER = FRAME + 12; // microtext stops short of the corners
 const MARGIN = 80; // side margins, the shared left edge
-const COL2 = 540; // second grid line (index details, footer column 2)
-const COL3 = 980; // third grid line (footer column 3)
+const COL2 = 540; // second grid line
+const COL3 = 980; // third grid line
+
+// Intro slice
 const TOP = 82;
 const HEAD_H = 222; // name + role + affiliation
 const GAP = 44;
 const BAND_H = 110;
 const BAND_Y = TOP + HEAD_H + GAP;
-const ROW_H = 92;
-
 const INTRO_H = 4 * 36;
-const LABEL_H = 19;
-const INDEX_H = PROJECTS.length * (ROW_H + 1) + 1;
 const FOOT_H = 78;
-const BOTTOM = 66;
-const H =
-  BAND_Y + BAND_H + GAP + INTRO_H + 52 + LABEL_H + 14 + INDEX_H + 48 + FOOT_H + BOTTOM;
+const LABEL_H = 19;
+const INTRO_SLICE_H = BAND_Y + BAND_H + GAP + INTRO_H + 40 + FOOT_H + 56 + LABEL_H + 26;
+
+// Work slices
+const PROJECT_H = 252;
+const SUBENTRY_H = 150;
+const BOTTOM_EXTRA = 34; // room for the bottom microtext on the last slice
+const MOTIF_BOX = { x: 820, y: 26, width: W - MARGIN - 820, height: 150 };
+
+function sliceHeight(item, index) {
+  const base = item.kind === 'subentry' ? SUBENTRY_H : PROJECT_H;
+  return base + (index === WORK.length - 1 ? BOTTOM_EXTRA : 0);
+}
+
+const SLICE_HEIGHTS = [INTRO_SLICE_H, ...WORK.map(sliceHeight)];
+const STACK_H = SLICE_HEIGHTS.reduce((a, b) => a + b, 0);
 
 // ---------------------------------------------------------------------------
-// Guilloche band: strands woven inside a gently beaded envelope, computed in
-// band space (s along, v across) like a banknote border.
+// Guilloche geometry
+// ---------------------------------------------------------------------------
+
+const round = (v) => Math.round(v * 10) / 10;
+
+function polyline(pts) {
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < pts.length; i++) {
+    const dx = +(pts[i][0] - pts[i - 1][0]).toFixed(1);
+    const dy = +(pts[i][1] - pts[i - 1][1]).toFixed(1);
+    if (dx || dy) d += `l${dx} ${dy}`;
+  }
+  return `<path pathLength="1" d="${d.replace(/ -/g, '-')}"/>`;
+}
+
+function strokeGroup(theme, paths, extra = '') {
+  return (
+    `<g class="gl" fill="none" stroke="${theme.line}" stroke-opacity="${theme.lineOpacity}" ` +
+    `stroke-width="${theme.lineWidth}" stroke-linejoin="round" stroke-linecap="round"${extra}>` +
+    `${paths.join('')}</g>`
+  );
+}
+
+// The full-width band: strands woven inside a gently beaded envelope,
+// like a banknote border.
 //   kind 'wave': v = E(s) * sin(2*pi*s/wavelength + phi)
-//   kind 'loop': trochoid rolling along the axis (a rope of small loops)
 //   kind 'edge': a fine ripple riding on the envelope, on both sides
-// ---------------------------------------------------------------------------
-
 const BAND = {
   x0: MARGIN,
   y0: BAND_Y + BAND_H / 2,
@@ -147,8 +192,8 @@ const BAND = {
   ],
 };
 
-function bandPaths(band, layer) {
-  const { x0, y0, length, halfWidth, bead, beadDepth } = band;
+function bandPaths(layer) {
+  const { x0, y0, length, halfWidth, bead, beadDepth } = BAND;
   // Bead phase is centred so both ends of the band match.
   const envelope = (s) =>
     halfWidth * (1 - beadDepth * (0.5 - 0.5 * Math.cos((2 * Math.PI * (s - length / 2)) / bead)));
@@ -161,20 +206,10 @@ function bandPaths(band, layer) {
       for (let i = 0; i <= n; i++) {
         const s = (length * i) / n;
         const e = envelope(s);
-        let u = s;
-        let v;
-        if (layer.kind === 'wave') {
-          v = layer.scale * e * Math.sin((2 * Math.PI * s) / layer.wavelength + phi);
-        } else if (layer.kind === 'loop') {
-          const k = (2 * Math.PI * s) / layer.wavelength + phi;
-          u = s + layer.roll * Math.cos(k);
-          v = layer.scale * e * Math.sin(k);
-        } else {
-          v = side * (e * layer.scale + layer.ripple * Math.sin((2 * Math.PI * s) / layer.wavelength + phi));
-        }
-        // Loops may poke past the ends; clamp to the grid.
-        u = Math.min(Math.max(u, 0), length);
-        pts.push([Math.round((x0 + u) * 10) / 10, Math.round((y0 + v) * 10) / 10]);
+        const v = layer.kind === 'wave'
+          ? layer.scale * e * Math.sin((2 * Math.PI * s) / layer.wavelength + phi)
+          : side * (e * layer.scale + layer.ripple * Math.sin((2 * Math.PI * s) / layer.wavelength + phi));
+        pts.push([round(x0 + s), round(y0 + v)]);
       }
       curves.push(polyline(pts));
     }
@@ -182,22 +217,91 @@ function bandPaths(band, layer) {
   return curves;
 }
 
-function polyline(pts) {
-  let d = `M${pts[0][0]} ${pts[0][1]}`;
-  for (let i = 1; i < pts.length; i++) {
-    const dx = +(pts[i][0] - pts[i - 1][0]).toFixed(1);
-    const dy = +(pts[i][1] - pts[i - 1][1]).toFixed(1);
-    if (dx || dy) d += `l${dx} ${dy}`;
+const band = (theme) => strokeGroup(theme, BAND.layers.flatMap(bandPaths));
+
+// Project motifs: members of the same family, each with fixed parameters,
+// clipped to the motif box at the right margin.
+
+// Woven rosette: z(t) = a e^{it} + b e^{-i(k-1)t} + c e^{i(k+1)t}. With b close
+// to a the strands run through the centre, so the rosette is filled and its
+// contour is star shaped. Rotated copies across one sector weave it.
+function rosetteMotif() {
+  // Copies span only half of each sector, so the outer contour stays lobed.
+  const cx = 1136, cy = MOTIF_BOX.y + MOTIF_BOX.height / 2, R = 74, k = 7, copies = 8, spread = 0.5;
+  const terms = [[1, 1], [0.7, 1 - k], [0.1, 1 + k, 0.6]];
+  const norm = terms.reduce((s, [a]) => s + a, 0);
+  const samples = 720;
+  const paths = [];
+  for (let c = 0; c < copies; c++) {
+    const rot = ((2 * Math.PI) / k) * spread * (c / copies);
+    const pts = [];
+    for (let i = 0; i <= samples; i++) {
+      const t = (2 * Math.PI * i) / samples;
+      let x = 0, y = 0;
+      for (const [a, n, p = 0] of terms) {
+        x += a * Math.cos(n * t + p);
+        y += a * Math.sin(n * t + p);
+      }
+      const xr = x * Math.cos(rot) - y * Math.sin(rot);
+      const yr = x * Math.sin(rot) + y * Math.cos(rot);
+      pts.push([round(cx + (R / norm) * xr), round(cy + (R / norm) * yr)]);
+    }
+    paths.push(polyline(pts));
   }
-  return `<path pathLength="1" d="${d.replace(/ -/g, '-')}"/>`;
+  return paths;
 }
 
-function guilloche(theme) {
-  const paths = BAND.layers.flatMap((l) => bandPaths(BAND, l)).join('');
+// Looped rope: prolate trochoids rolling along a horizontal axis, several
+// strands out of phase, framed by two rippled edge lines. Constant height:
+// it reads as a fragment of an endless rope, cut by the motif box.
+function ropeMotif() {
+  const x0 = MOTIF_BOX.x + 20, x1 = W - MARGIN + 30, cy = MOTIF_BOX.y + MOTIF_BOX.height / 2;
+  const length = x1 - x0, strands = 4, wavelength = 34, roll = 14, amp = 34;
+  const ease = () => 1;
+  const paths = [];
+  for (let c = 0; c < strands; c++) {
+    const phi = (2 * Math.PI * c) / strands;
+    const pts = [];
+    for (let s = 0; s <= length; s += 1.25) {
+      const k = (2 * Math.PI * s) / wavelength + phi;
+      pts.push([round(x0 + s + roll * ease(s) * Math.cos(k)), round(cy + amp * ease(s) * Math.sin(k))]);
+    }
+    paths.push(polyline(pts));
+  }
+  for (const side of [1, -1]) {
+    const pts = [];
+    for (let s = 0; s <= length; s += 2) {
+      pts.push([round(x0 + s), round(cy + side * (amp + 9 + 1.8 * Math.sin(s / 2.2)) * ease(s))]);
+    }
+    paths.push(polyline(pts));
+  }
+  return paths;
+}
+
+const MOTIFS = { rosette: rosetteMotif, rope: ropeMotif };
+
+function motif(kind, theme) {
+  const { x, y, width, height } = MOTIF_BOX;
   return (
-    `<g class="gl" fill="none" stroke="${theme.line}" stroke-opacity="${theme.lineOpacity}" ` +
-    `stroke-width="${theme.lineWidth}" stroke-linejoin="round" stroke-linecap="round">${paths}</g>`
+    `<clipPath id="mbox"><rect x="${x + 60}" y="${y}" width="${width - 60}" height="${height}"/></clipPath>` +
+    // A notch quieter than the band so the motif never fights the name.
+    strokeGroup(theme, MOTIFS[kind](), ' clip-path="url(#mbox)" opacity="0.75"')
   );
+}
+
+// A thin three-strand braid for the compact sub-entry.
+function braid(theme, y) {
+  const x0 = 900, x1 = W - MARGIN, amp = 5, wavelength = 40;
+  const paths = [];
+  for (let c = 0; c < 3; c++) {
+    const pts = [];
+    for (let x = x0; x <= x1; x += 2) {
+      const ease = Math.min(1, (x - x0) / 60);
+      pts.push([round(x), round(y + amp * ease * Math.sin((2 * Math.PI * x) / wavelength + (2 * Math.PI * c) / 3))]);
+    }
+    paths.push(polyline(pts));
+  }
+  return strokeGroup(theme, paths);
 }
 
 const ANIMATION_CSS =
@@ -237,11 +341,7 @@ function compactPath(d) {
   if (/[^MLQCZ\d\s.,-]/.test(d)) return d;
   const tokens = d.match(/[MLQCZ]|-?\d*\.?\d+/g) ?? [];
   const arity = { M: 2, L: 2, Q: 4, C: 6, Z: 0 };
-  const fmt = (tenths) => {
-    let s = String(tenths / 10);
-    s = s.replace(/^(-?)0\./, '$1.');
-    return s;
-  };
+  const fmt = (tenths) => String(tenths / 10).replace(/^(-?)0\./, '$1.');
   let out = '';
   let last = '';
   let cx = 0, cy = 0, sx = 0, sy = 0;
@@ -262,7 +362,7 @@ function compactPath(d) {
     const rel = nums.map((n, k) => n - (k % 2 ? cy : cx));
     const letter = cmd.toLowerCase();
     if (letter !== last || letter === 'm') out += letter;
-    else if (!rel[0].toString().startsWith('-')) out += ' ';
+    else if (rel[0] >= 0) out += ' ';
     out += rel.map((n, k) => (k && n >= 0 ? ' ' : '') + fmt(n)).join('');
     last = letter;
     cx = nums[nums.length - 2];
@@ -276,53 +376,62 @@ function compactPath(d) {
 }
 
 // ---------------------------------------------------------------------------
-// Microtext frame (security-printing style), one strip per side
+// Microtext frame (security-printing style)
 // ---------------------------------------------------------------------------
 
 const MICRO_SIZE = 7;
 const MICRO_BOX = 10;
-
 const MICRO_GAP = 5.2; // space + letter spacing between repeats
 
-// The repeating phrase is rendered once and tiled with <use>, clipped per side.
-async function microFrame(theme) {
-  const unit = MICROTEXT.trim();
+// The phrase is rendered once and tiled with <use>. Positions are computed
+// along the whole stack, so the side text runs on unbroken from one slice
+// to the next.
+async function microUnit(theme) {
   const node = h('div', {
     width: 600, height: MICRO_BOX, display: 'flex', alignItems: 'center',
     fontFamily: 'Archivo', fontWeight: 600, fontSize: MICRO_SIZE, letterSpacing: 1.4,
     color: theme.micro, whiteSpace: 'nowrap',
-  }, unit);
+  }, MICROTEXT.trim());
   const svg = await render(node, 600, MICRO_BOX);
-  // Advance = right edge of the last glyph (x values sit at even positions).
-  let maxX = 0;
+  let maxX = 0; // right edge of the last glyph (x values sit at even positions)
   for (const [, d] of svg.matchAll(/ d="([^"]*)"/g)) {
     const nums = d.match(/-?\d*\.?\d+/g) ?? [];
     for (let k = 0; k < nums.length; k += 2) maxX = Math.max(maxX, Number(nums[k]));
   }
-  const advance = Math.round((maxX + MICRO_GAP) * 10) / 10;
-  const glyphs = fragment(svg, 'mu').replace(/<mask[\s\S]*?<\/mask>/g, '').replace(/ mask="[^"]*"/g, '');
-
-  const inset = FRAME + 12; // leave the corners open
-  const half = MICRO_BOX / 2;
-  const strip = (id, length, transform) => {
-    const uses = [];
-    for (let x = 0; x < length; x += advance) uses.push(`<use xlink:href="#mu" x="${+x.toFixed(1)}"/>`);
-    return (
-      `<clipPath id="${id}"><rect width="${length}" height="${MICRO_BOX}"/></clipPath>` +
-      `<g transform="${transform}"><g clip-path="url(#${id})">${uses.join('')}</g></g>`
-    );
+  return {
+    advance: Math.round((maxX + MICRO_GAP) * 10) / 10,
+    glyphs: fragment(svg, 'mu').replace(/<mask[\s\S]*?<\/mask>/g, '').replace(/ mask="[^"]*"/g, ''),
   };
-  const horiz = W - 2 * inset;
-  const vert = H - 2 * inset;
+}
+
+// One strip: phrase copies covering local x in [from, to], placed by `transform`.
+function microStrip(id, unit, from, to, transform) {
+  const uses = [];
+  for (let k = Math.floor(from / unit.advance); k * unit.advance < to; k++) {
+    uses.push(`<use xlink:href="#mu" x="${round(k * unit.advance)}"/>`);
+  }
   return (
-    `<defs><g id="mu">${glyphs}</g></defs>` +
-    `<g opacity="${theme.microOpacity}">` +
-    strip('ct', horiz, `translate(${inset} ${FRAME - half})`) +
-    strip('cb', horiz, `translate(${inset} ${H - FRAME - half})`) +
-    strip('cl', vert, `translate(${FRAME - half} ${H - inset}) rotate(-90)`) +
-    strip('cr', vert, `translate(${W - FRAME + half} ${inset}) rotate(90)`) +
-    `</g>`
+    `<clipPath id="${id}"><rect x="${round(from)}" width="${round(to - from)}" height="${MICRO_BOX}"/></clipPath>` +
+    `<g transform="${transform}"><g clip-path="url(#${id})">${uses.join('')}</g></g>`
   );
+}
+
+// `y0` is the slice's offset within the stack, `height` its own height.
+function microFrame(theme, unit, { y0, height, top, bottom }) {
+  const half = MICRO_BOX / 2;
+  const startY = top ? CORNER : 0; // slice-local span covered by the sides
+  const endY = bottom ? height - CORNER : height;
+  // Right side reads downward from the stack's top-right corner.
+  const right = microStrip('cr', unit, y0 + startY - CORNER, y0 + endY - CORNER,
+    `translate(${W - FRAME + half} ${CORNER - y0}) rotate(90)`);
+  // Left side reads upward from the stack's bottom-left corner.
+  const origin = STACK_H - CORNER;
+  const left = microStrip('cl', unit, origin - (y0 + endY), origin - (y0 + startY),
+    `translate(${FRAME - half} ${origin - y0}) rotate(-90)`);
+  let out = `<defs><g id="mu">${unit.glyphs}</g></defs><g opacity="${theme.microOpacity}">${left}${right}`;
+  if (top) out += microStrip('ct', unit, 0, W - 2 * CORNER, `translate(${CORNER} ${FRAME - half})`);
+  if (bottom) out += microStrip('cb', unit, 0, W - 2 * CORNER, `translate(${CORNER} ${height - FRAME - half})`);
+  return out + '</g>';
 }
 
 // ---------------------------------------------------------------------------
@@ -354,37 +463,45 @@ async function latestActivity() {
 }
 
 // ---------------------------------------------------------------------------
-// Poster
+// Slices
 // ---------------------------------------------------------------------------
 
-function label(t, text) {
-  return h('div', { fontSize: 15, fontWeight: 600, color: t.muted, lineHeight: 1.2, marginBottom: 10 }, text);
+function svgDoc({ theme, height, title, layers }) {
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ` +
+    `width="${W}" height="${height}" viewBox="0 0 ${W} ${height}" role="img" aria-label="${esc(title)}">` +
+    `<title>${esc(title)}</title><style>${ANIMATION_CSS}</style>` +
+    `<rect width="${W}" height="${height}" fill="${theme.bg}"/>` +
+    layers.join('') +
+    '</svg>\n'
+  );
+}
+
+function label(t, text, style = {}) {
+  return h('div', { fontSize: 15, fontWeight: 600, color: t.muted, lineHeight: 1.25, ...style }, text);
 }
 
 function footerColumn(t, width, title, lines) {
   return h('div', { display: 'flex', flexDirection: 'column', width }, [
-    label(t, title),
+    label(t, title, { marginBottom: 10 }),
     ...lines.map((line) => (typeof line === 'string'
       ? h('div', { fontSize: 17, color: t.ink, lineHeight: 1.45 }, line)
       : line)),
   ]);
 }
 
-async function poster(mode, act) {
+async function introSlice(mode, act, unit) {
   const t = THEMES[mode];
-  const content = W - 2 * MARGIN;
-
+  const height = INTRO_SLICE_H;
   const latest = h('div', { display: 'flex', alignItems: 'center', fontSize: 17, color: t.ink, lineHeight: 1.45 }, [
-    // The single accent mark on the poster.
+    // The single accent mark.
     h('div', { width: 7, height: 7, backgroundColor: RED, marginRight: 10, flexShrink: 0 }, []),
     h('div', { display: 'flex' }, act ? `${act.repo} · ${act.date}` : `github.com/${USER}`),
   ]);
-
   const node = h('div', {
-    width: W, height: H, display: 'flex', flexDirection: 'column',
+    width: W, height, display: 'flex', flexDirection: 'column',
     padding: `${TOP}px ${MARGIN}px 0`, fontFamily: 'Archivo', color: t.ink,
   }, [
-    // 1. Name block
     h('div', { height: HEAD_H, display: 'flex', flexDirection: 'column' }, [
       h('div', {
         fontFamily: 'Archivo Narrow', fontWeight: 700, fontSize: 128, lineHeight: 1,
@@ -393,51 +510,95 @@ async function poster(mode, act) {
       h('div', { fontSize: 30, fontWeight: 600, lineHeight: 1.2, marginTop: 22 }, ROLE),
       h('div', { fontSize: 20, color: t.muted, lineHeight: 1.3, marginTop: 10 }, AFFILIATION),
     ]),
-    // 2. Guilloche band placeholder (drawn in the underlay)
-    h('div', { height: BAND_H, marginTop: GAP, flexShrink: 0 }, []),
-    // 3. Intro
+    h('div', { height: BAND_H, marginTop: GAP, flexShrink: 0 }, []), // band, drawn underneath
     h('div', { fontSize: 24, lineHeight: 1.5, marginTop: GAP, maxWidth: 780, height: INTRO_H }, INTRO),
-    // 4. Selected work index
-    h('div', { fontSize: 15, fontWeight: 600, color: t.muted, lineHeight: 1.25, marginTop: 52, height: LABEL_H }, 'Selected work'),
-    h('div', { display: 'flex', flexDirection: 'column', marginTop: 14, borderBottom: `1px solid ${t.rule}` },
-      PROJECTS.map((p) => h('div', {
-        display: 'flex', alignItems: 'center', height: ROW_H + 1, borderTop: `1px solid ${t.rule}`,
-      }, [
-        h('div', {
-          width: COL2 - MARGIN, fontFamily: 'Archivo Narrow', fontWeight: 700, fontSize: 44,
-          lineHeight: 1, color: t.ink,
-        }, p.name),
-        h('div', { display: 'flex', flexDirection: 'column', width: content - (COL2 - MARGIN) }, [
-          h('div', { fontSize: 20, lineHeight: 1.3 }, p.text),
-          h('div', { fontSize: 16, color: t.muted, lineHeight: 1.3, marginTop: 4 }, p.meta),
-        ]),
-      ])),
-    ),
-    // 5. Footer
-    h('div', { display: 'flex', marginTop: 48, height: FOOT_H }, [
+    h('div', { display: 'flex', marginTop: 40, height: FOOT_H }, [
       footerColumn(t, COL2 - MARGIN, 'Stack', [STACK]),
       footerColumn(t, COL3 - COL2, 'Elsewhere', ELSEWHERE),
       footerColumn(t, W - MARGIN - COL3, 'Latest', [latest]),
     ]),
+    label(t, 'Selected work', { marginTop: 56, height: LABEL_H }),
   ]);
-
-  const [body, frame] = await Promise.all([render(node, W, H), microFrame(t)]);
   const latestText = act ? `${act.repo} (${act.date})` : `github.com/${USER}`;
   const title =
-    `${NAME}. ${ROLE}. ${AFFILIATION}. ${INTRO} Selected work: ` +
-    PROJECTS.map((p) => `${p.name}, ${p.text} (${p.meta})`).join('; ') +
-    `. Stack: ${STACK}. Elsewhere: ${ELSEWHERE.join(', ')}. Latest public activity: ${latestText}.`;
+    `${NAME}. ${ROLE}. ${AFFILIATION}. ${INTRO} Stack: ${STACK}. ` +
+    `Elsewhere: ${ELSEWHERE.join(', ')}. Latest public activity: ${latestText}.`;
+  return svgDoc({
+    theme: t, height, title,
+    layers: [
+      microFrame(t, unit, { y0: 0, height, top: true, bottom: false }),
+      band(t),
+      fragment(await render(node, W, height), 'pb'),
+    ],
+  });
+}
 
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" ` +
-    `viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">` +
-    `<title>${esc(title)}</title><style>${ANIMATION_CSS}</style>` +
-    `<rect width="${W}" height="${H}" fill="${t.bg}"/>` +
-    frame +
-    guilloche(t) +
-    fragment(body, 'pb') +
-    '</svg>\n'
-  );
+function projectNode(item, t, height) {
+  return h('div', {
+    width: W, height, display: 'flex', padding: `0 ${MARGIN}px`, fontFamily: 'Archivo', color: t.ink,
+  }, [
+    h('div', {
+      display: 'flex', flexDirection: 'column', width: '100%', height: PROJECT_H,
+      borderTop: `1px solid ${t.rule}`, paddingTop: 48,
+    }, [
+      h('div', { fontFamily: 'Archivo Narrow', fontWeight: 700, fontSize: 76, lineHeight: 1, marginLeft: -3 }, item.name),
+      h('div', { fontSize: 24, lineHeight: 1.3, marginTop: 18 }, item.text),
+      h('div', { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 8 }, [
+        h('div', { fontSize: 17, color: t.muted, lineHeight: 1.3 }, item.meta),
+        cue(t),
+      ]),
+    ]),
+  ]);
+}
+
+// "View repository" plus a drawn arrow: the Archivo subsets have no U+2192.
+function cue(t) {
+  const stroke = 1.6;
+  return h('div', { display: 'flex', alignItems: 'center', fontSize: 16, fontWeight: 600, color: t.muted, lineHeight: 1.3 }, [
+    h('div', { display: 'flex' }, CUE),
+    h('div', { display: 'flex', position: 'relative', width: 14, height: 10, marginLeft: 8 }, [
+      h('div', { position: 'absolute', left: 0, top: 5 - stroke / 2, width: 13, height: stroke, backgroundColor: t.muted }, []),
+      h('div', {
+        position: 'absolute', right: 1.2, top: 1.5, width: 7, height: 7,
+        borderTop: `${stroke}px solid ${t.muted}`, borderRight: `${stroke}px solid ${t.muted}`,
+        transform: 'rotate(45deg)',
+      }, []),
+    ]),
+  ]);
+}
+
+// A sub-entry hangs off the project above it: no rule, smaller name.
+function subentryNode(item, t, height) {
+  return h('div', {
+    width: W, height, display: 'flex', flexDirection: 'column', padding: `14px ${MARGIN}px 0`,
+    fontFamily: 'Archivo', color: t.ink,
+  }, [
+    h('div', { fontFamily: 'Archivo Narrow', fontWeight: 700, fontSize: 40, lineHeight: 1, marginLeft: -2 }, item.name),
+    h('div', { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 12 }, [
+      h('div', { fontSize: 20, lineHeight: 1.3 }, item.text),
+      cue(t),
+    ]),
+  ]);
+}
+
+async function workSlice(item, index, mode, unit) {
+  const t = THEMES[mode];
+  const height = SLICE_HEIGHTS[index + 1];
+  const y0 = SLICE_HEIGHTS.slice(0, index + 1).reduce((a, b) => a + b, 0);
+  const last = index === WORK.length - 1;
+  const sub = item.kind === 'subentry';
+  const node = sub ? subentryNode(item, t, height) : projectNode(item, t, height);
+  const title = sub
+    ? `${item.name}: ${item.text}. View repository.`
+    : `${item.name}: ${item.text}. ${item.meta}. View repository.`;
+  return svgDoc({
+    theme: t, height, title,
+    layers: [
+      microFrame(t, unit, { y0, height, top: false, bottom: last }),
+      sub ? braid(t, 34) : motif(item.motif, t),
+      fragment(await render(node, W, height), 'pb'),
+    ],
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -446,10 +607,16 @@ async function main() {
   mkdirSync(OUT, { recursive: true });
   const act = await latestActivity();
   for (const mode of ['light', 'dark']) {
-    const svg = await poster(mode, act);
-    const file = `profile-${mode}.svg`;
-    writeFileSync(join(OUT, file), svg);
-    console.log(`${file.padEnd(20)} ${W}x${H}  ${(Buffer.byteLength(svg) / 1024).toFixed(1)} KB`);
+    const unit = await microUnit(THEMES[mode]);
+    const files = [[`intro-${mode}.svg`, await introSlice(mode, act, unit)]];
+    for (const [i, item] of WORK.entries()) {
+      files.push([`work-${item.id}-${mode}.svg`, await workSlice(item, i, mode, unit)]);
+    }
+    for (const [file, svg] of files) {
+      writeFileSync(join(OUT, file), svg);
+      const height = svg.match(/height="(\d+)"/)[1];
+      console.log(`${file.padEnd(30)} ${W}x${height}  ${(Buffer.byteLength(svg) / 1024).toFixed(1)} KB`);
+    }
   }
 }
 
