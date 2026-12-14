@@ -83,18 +83,20 @@ const INTRO =
   'way: I plan before I write code, and I like to understand how every part works inside.';
 const MICROTEXT = 'ARMANDO ALGUERA · FULL STACK DEVELOPER · MANAGUA · ';
 const STACK = 'TypeScript, React, Next.js, PostgreSQL, PHP, Laravel';
-const ELSEWHERE = ['linkedin.com/in/armando-arroliga-37098034b', `github.com/${USER}`];
+const LINKEDIN = 'linkedin.com/in/armando-arroliga-37098034b';
 const CUE = 'View repository';
 
-// Slices below the intro, top to bottom. `kind` picks the layout.
+// Slices below the intro, top to bottom. `kind` picks the layout; `file`
+// overrides the default work-<id> asset name.
 const WORK = [
+  { id: 'contact', kind: 'contact', file: 'contact' },
   {
     id: 'justifia',
     kind: 'project',
     name: 'Justifia',
     text: 'Absence justification management system',
     meta: 'Thesis · Next.js, TypeScript, PostgreSQL',
-    motif: 'rosette',
+    motif: { k: 7, copies: 8, spread: 0.5, terms: [[1, 1], [0.7, -6], [0.1, 8, 0.6]] },
   },
   {
     id: 'justifia-laravel',
@@ -108,7 +110,7 @@ const WORK = [
     name: 'Elepé',
     text: 'A desktop record player for Spotify',
     meta: 'Personal · Rust, Tauri, TypeScript',
-    motif: 'rope',
+    motif: { k: 11, copies: 6, spread: 0.62, terms: [[1, 1], [0.9, -10], [0.08, 23, 1.1]] },
   },
 ];
 
@@ -132,9 +134,12 @@ const GAP = 44;
 const BAND_H = 110;
 const BAND_Y = TOP + HEAD_H + GAP;
 const INTRO_H = 4 * 36;
-const FOOT_H = 78;
+const FOOT_H = 52;
 const LABEL_H = 19;
-const INTRO_SLICE_H = BAND_Y + BAND_H + GAP + INTRO_H + 40 + FOOT_H + 56 + LABEL_H + 26;
+const INTRO_SLICE_H = BAND_Y + BAND_H + GAP + INTRO_H + 40 + FOOT_H + 48;
+
+// Contact slice
+const CONTACT_H = 142;
 
 // Work slices
 const PROJECT_H = 252;
@@ -143,7 +148,7 @@ const BOTTOM_EXTRA = 34; // room for the bottom microtext on the last slice
 const MOTIF_BOX = { x: 820, y: 26, width: W - MARGIN - 820, height: 150 };
 
 function sliceHeight(item, index) {
-  const base = item.kind === 'subentry' ? SUBENTRY_H : PROJECT_H;
+  const base = { contact: CONTACT_H, subentry: SUBENTRY_H, project: PROJECT_H }[item.kind];
   return base + (index === WORK.length - 1 ? BOTTOM_EXTRA : 0);
 }
 
@@ -219,18 +224,16 @@ function bandPaths(layer) {
 
 const band = (theme) => strokeGroup(theme, BAND.layers.flatMap(bandPaths));
 
-// Project motifs: members of the same family, each with fixed parameters,
-// clipped to the motif box at the right margin.
-
-// Woven rosette: z(t) = a e^{it} + b e^{-i(k-1)t} + c e^{i(k+1)t}. With b close
-// to a the strands run through the centre, so the rosette is filled and its
-// contour is star shaped. Rotated copies across one sector weave it.
-function rosetteMotif() {
-  // Copies span only half of each sector, so the outer contour stays lobed.
-  const cx = 1136, cy = MOTIF_BOX.y + MOTIF_BOX.height / 2, R = 74, k = 7, copies = 8, spread = 0.5;
-  const terms = [[1, 1], [0.7, 1 - k], [0.1, 1 + k, 0.6]];
-  const norm = terms.reduce((s, [a]) => s + a, 0);
-  const samples = 720;
+// Project motifs: woven rosettes of one family, each project with its own
+// fixed parameters, clipped to the motif box at the right margin.
+//
+// z(t) = sum a e^{i(n t + p)} with every n congruent to 1 (mod k): a closed
+// curve with k petals. The large retrograde term pulls the strands close to
+// the centre, so the rosette is filled rather than ring shaped. Copies span
+// only part of each sector, which keeps the outer contour lobed.
+function rosettePaths({ k, copies, spread, terms }) {
+  const cx = 1136, cy = MOTIF_BOX.y + MOTIF_BOX.height / 2, R = 74, samples = 720;
+  const norm = terms.reduce((sum, [a]) => sum + a, 0);
   const paths = [];
   for (let c = 0; c < copies; c++) {
     const rot = ((2 * Math.PI) / k) * spread * (c / copies);
@@ -251,57 +254,13 @@ function rosetteMotif() {
   return paths;
 }
 
-// Looped rope: prolate trochoids rolling along a horizontal axis, several
-// strands out of phase, framed by two rippled edge lines. Constant height:
-// it reads as a fragment of an endless rope, cut by the motif box.
-function ropeMotif() {
-  const x0 = MOTIF_BOX.x + 20, x1 = W - MARGIN + 30, cy = MOTIF_BOX.y + MOTIF_BOX.height / 2;
-  const length = x1 - x0, strands = 4, wavelength = 34, roll = 14, amp = 34;
-  const ease = () => 1;
-  const paths = [];
-  for (let c = 0; c < strands; c++) {
-    const phi = (2 * Math.PI * c) / strands;
-    const pts = [];
-    for (let s = 0; s <= length; s += 1.25) {
-      const k = (2 * Math.PI * s) / wavelength + phi;
-      pts.push([round(x0 + s + roll * ease(s) * Math.cos(k)), round(cy + amp * ease(s) * Math.sin(k))]);
-    }
-    paths.push(polyline(pts));
-  }
-  for (const side of [1, -1]) {
-    const pts = [];
-    for (let s = 0; s <= length; s += 2) {
-      pts.push([round(x0 + s), round(cy + side * (amp + 9 + 1.8 * Math.sin(s / 2.2)) * ease(s))]);
-    }
-    paths.push(polyline(pts));
-  }
-  return paths;
-}
-
-const MOTIFS = { rosette: rosetteMotif, rope: ropeMotif };
-
-function motif(kind, theme) {
+function motif(params, theme) {
   const { x, y, width, height } = MOTIF_BOX;
   return (
     `<clipPath id="mbox"><rect x="${x + 60}" y="${y}" width="${width - 60}" height="${height}"/></clipPath>` +
     // A notch quieter than the band so the motif never fights the name.
-    strokeGroup(theme, MOTIFS[kind](), ' clip-path="url(#mbox)" opacity="0.75"')
+    strokeGroup(theme, rosettePaths(params), ' clip-path="url(#mbox)" opacity="0.75"')
   );
-}
-
-// A thin three-strand braid for the compact sub-entry.
-function braid(theme, y) {
-  const x0 = 900, x1 = W - MARGIN, amp = 5, wavelength = 40;
-  const paths = [];
-  for (let c = 0; c < 3; c++) {
-    const pts = [];
-    for (let x = x0; x <= x1; x += 2) {
-      const ease = Math.min(1, (x - x0) / 60);
-      pts.push([round(x), round(y + amp * ease * Math.sin((2 * Math.PI * x) / wavelength + (2 * Math.PI * c) / 3))]);
-    }
-    paths.push(polyline(pts));
-  }
-  return strokeGroup(theme, paths);
 }
 
 const ANIMATION_CSS =
@@ -514,15 +473,13 @@ async function introSlice(mode, act, unit) {
     h('div', { fontSize: 24, lineHeight: 1.5, marginTop: GAP, maxWidth: 780, height: INTRO_H }, INTRO),
     h('div', { display: 'flex', marginTop: 40, height: FOOT_H }, [
       footerColumn(t, COL2 - MARGIN, 'Stack', [STACK]),
-      footerColumn(t, COL3 - COL2, 'Elsewhere', ELSEWHERE),
-      footerColumn(t, W - MARGIN - COL3, 'Latest', [latest]),
+      footerColumn(t, W - MARGIN - COL2, 'Latest', [latest]),
     ]),
-    label(t, 'Selected work', { marginTop: 56, height: LABEL_H }),
   ]);
   const latestText = act ? `${act.repo} (${act.date})` : `github.com/${USER}`;
   const title =
     `${NAME}. ${ROLE}. ${AFFILIATION}. ${INTRO} Stack: ${STACK}. ` +
-    `Elsewhere: ${ELSEWHERE.join(', ')}. Latest public activity: ${latestText}.`;
+    `Latest public activity: ${latestText}.`;
   return svgDoc({
     theme: t, height, title,
     layers: [
@@ -552,17 +509,42 @@ function projectNode(item, t, height) {
 }
 
 // "View repository" plus a drawn arrow: the Archivo subsets have no U+2192.
+function arrow(color, size = 1, stroke = 1.6) {
+  return h('div', { display: 'flex', position: 'relative', width: 14 * size, height: 10 * size, marginLeft: 8 * size }, [
+    h('div', { position: 'absolute', left: 0, top: 5 * size - stroke / 2, width: 13 * size, height: stroke, backgroundColor: color }, []),
+    h('div', {
+      position: 'absolute', right: 1.2 * size, top: 1.5 * size, width: 7 * size, height: 7 * size,
+      borderTop: `${stroke}px solid ${color}`, borderRight: `${stroke}px solid ${color}`,
+      transform: 'rotate(45deg)',
+    }, []),
+  ]);
+}
+
 function cue(t) {
-  const stroke = 1.6;
   return h('div', { display: 'flex', alignItems: 'center', fontSize: 16, fontWeight: 600, color: t.muted, lineHeight: 1.3 }, [
     h('div', { display: 'flex' }, CUE),
-    h('div', { display: 'flex', position: 'relative', width: 14, height: 10, marginLeft: 8 }, [
-      h('div', { position: 'absolute', left: 0, top: 5 - stroke / 2, width: 13, height: stroke, backgroundColor: t.muted }, []),
-      h('div', {
-        position: 'absolute', right: 1.2, top: 1.5, width: 7, height: 7,
-        borderTop: `${stroke}px solid ${t.muted}`, borderRight: `${stroke}px solid ${t.muted}`,
-        transform: 'rotate(45deg)',
-      }, []),
+    arrow(t.muted),
+  ]);
+}
+
+// Contact: a hairline, the LinkedIn link, then the lead-in to the projects.
+function contactNode(t, height) {
+  return h('div', {
+    width: W, height, display: 'flex', padding: `0 ${MARGIN}px`, fontFamily: 'Archivo', color: t.ink,
+  }, [
+    h('div', {
+      display: 'flex', flexDirection: 'column', width: '100%', height,
+      borderTop: `1px solid ${t.rule}`, paddingTop: 24,
+    }, [
+      label(t, 'Elsewhere', { marginBottom: 8 }),
+      h('div', { display: 'flex', alignItems: 'center' }, [
+        h('div', { display: 'flex', alignItems: 'center', fontSize: 22, fontWeight: 600, lineHeight: 1.3 }, [
+          h('div', { display: 'flex' }, 'LinkedIn'),
+          arrow(t.ink, 1.15, 1.8),
+        ]),
+        h('div', { fontSize: 15, color: t.muted, lineHeight: 1.3, marginLeft: 20 }, LINKEDIN),
+      ]),
+      label(t, 'Selected work', { marginTop: 26, height: LABEL_H }),
     ]),
   ]);
 }
@@ -586,16 +568,21 @@ async function workSlice(item, index, mode, unit) {
   const height = SLICE_HEIGHTS[index + 1];
   const y0 = SLICE_HEIGHTS.slice(0, index + 1).reduce((a, b) => a + b, 0);
   const last = index === WORK.length - 1;
-  const sub = item.kind === 'subentry';
-  const node = sub ? subentryNode(item, t, height) : projectNode(item, t, height);
-  const title = sub
-    ? `${item.name}: ${item.text}. View repository.`
-    : `${item.name}: ${item.text}. ${item.meta}. View repository.`;
+  const node = {
+    contact: () => contactNode(t, height),
+    subentry: () => subentryNode(item, t, height),
+    project: () => projectNode(item, t, height),
+  }[item.kind]();
+  const title = {
+    contact: `Elsewhere: LinkedIn, ${LINKEDIN}. Selected work follows.`,
+    subentry: `${item.name}: ${item.text}. View repository.`,
+    project: `${item.name}: ${item.text}. ${item.meta}. View repository.`,
+  }[item.kind];
   return svgDoc({
     theme: t, height, title,
     layers: [
       microFrame(t, unit, { y0, height, top: false, bottom: last }),
-      sub ? braid(t, 34) : motif(item.motif, t),
+      item.kind === 'project' ? motif(item.motif, t) : '',
       fragment(await render(node, W, height), 'pb'),
     ],
   });
@@ -610,7 +597,7 @@ async function main() {
     const unit = await microUnit(THEMES[mode]);
     const files = [[`intro-${mode}.svg`, await introSlice(mode, act, unit)]];
     for (const [i, item] of WORK.entries()) {
-      files.push([`work-${item.id}-${mode}.svg`, await workSlice(item, i, mode, unit)]);
+      files.push([`${item.file ?? `work-${item.id}`}-${mode}.svg`, await workSlice(item, i, mode, unit)]);
     }
     for (const [file, svg] of files) {
       writeFileSync(join(OUT, file), svg);
