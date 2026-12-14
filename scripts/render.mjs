@@ -79,10 +79,10 @@ const ROLE = 'Full stack developer';
 const AFFILIATION = 'Systems Engineer · Universidad Americana · Managua, Nicaragua';
 const INTRO =
   'I build web applications end to end, from the database to the interface, mostly with ' +
-  'TypeScript, Next.js and PostgreSQL, and also with PHP and Laravel. I work in an orderly ' +
+  'TypeScript, Next.js and PostgreSQL, and also with Laravel. I work in an orderly ' +
   'way: I plan before I write code, and I like to understand how every part works inside.';
 const MICROTEXT = 'ARMANDO ALGUERA · FULL STACK DEVELOPER · MANAGUA · ';
-const STACK = 'TypeScript, React, Next.js, PostgreSQL, PHP, Laravel';
+const STACK = 'TypeScript, React, Next.js, PostgreSQL, Laravel';
 const LINKEDIN = 'linkedin.com/in/armando-arroliga-37098034b';
 const CUE = 'View repository';
 
@@ -102,7 +102,7 @@ const WORK = [
     id: 'justifia-laravel',
     kind: 'subentry',
     name: 'Justifia · Laravel edition',
-    text: 'The first version: Laravel 12, MySQL, Apache on Ubuntu',
+    text: 'The first version: Laravel 12 and MySQL',
   },
   {
     id: 'elepe',
