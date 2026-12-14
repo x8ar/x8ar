@@ -1,10 +1,11 @@
-// Renders the GitHub profile: three SVG images (header, stack, contribution
-// heatmap) in light and dark variants into assets/, and README.md with the
-// pinned repositories as plain markdown. Text is drawn with Satori so the
-// SVGs carry their own glyph outlines; everything else is hand-written SVG.
+// Renders the GitHub profile: three SVG images (header, stack, languages) in
+// light and dark variants into assets/, and README.md with the pinned
+// repositories and recent activity as plain markdown. Text is drawn with
+// Satori so the SVGs carry their own glyph outlines; everything else is
+// hand-written SVG.
 //
-// Data comes from the GitHub GraphQL API (GITHUB_TOKEN, or `gh auth token`
-// locally). If a query fails, the previous heatmap and pinned block are kept.
+// Data comes from the GitHub API (GITHUB_TOKEN, or `gh auth token` locally).
+// If a call fails, the previous languages image and markdown blocks are kept.
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -91,7 +92,7 @@ function esc(s) {
 
 let textId = 0;
 
-// Text as glyph outlines inside a w x h box, plus its drawn width.
+// Text as glyph outlines inside a w x h box, plus its drawn horizontal extent.
 async function glyphs(content, { w, h, size, color, weight = 400, family = 'Archivo', lineHeight = 1.25 }) {
   const node = {
     type: 'div',
@@ -110,7 +111,9 @@ async function glyphs(content, { w, h, size, color, weight = 400, family = 'Arch
     .replace(/<\/svg>\s*$/, '')
     .replace(/satori_/g, `t${textId++}_`)
     .replace(/ d="([^"]*)"/g, (_, d) => ` d="${compactPath(d)}"`);
-  return { inner, width: xs.length ? Math.max(...xs) : 0 };
+  const left = xs.length ? Math.min(...xs) : 0;
+  const right = xs.length ? Math.max(...xs) : 0;
+  return { inner, left, width: right - left };
 }
 
 const place = (x, y, inner) => `<g transform="translate(${x} ${y})">${inner}</g>`;
@@ -189,14 +192,17 @@ const HEADER_H = 388;
 
 async function header(mode) {
   const t = THEMES[mode];
-  const ruleY = 161;
+  const nameX = MARGIN - 3;
+  const nameStyle = {
+    w: W - MARGIN * 2, h: 106, size: 100, weight: 700, family: 'Archivo Narrow', lineHeight: 1, color: RED,
+  };
+  // The rule under the name is exactly as wide as its first word.
+  const first = await glyphs(NAME.split(' ')[0], nameStyle);
   const body = [
     panel(t.bg, HEADER_H, 'top'),
-    await text(NAME, {
-      x: MARGIN - 3, y: 44, w: W - MARGIN * 2, h: 106,
-      size: 100, weight: 700, family: 'Archivo Narrow', lineHeight: 1, color: RED,
-    }),
-    `<path class="rule" d="M${MARGIN} ${ruleY}h96" stroke="${RED}" stroke-width="3" pathLength="1" fill="none"/>`,
+    place(nameX, 44, (await glyphs(NAME, nameStyle)).inner),
+    `<path class="rule" d="M${(nameX + first.left).toFixed(1)} 161h${first.width.toFixed(1)}" ` +
+      `stroke="${RED}" stroke-width="3" pathLength="1" fill="none"/>`,
     await text(ROLE, { x: MARGIN, y: 187, w: 800, h: 36, size: 28, weight: 600, color: t.ink }),
     await text(AFFILIATION, { x: MARGIN, y: 227, w: 900, h: 28, size: 19, color: t.muted }),
     await text(INTRO, { x: MARGIN, y: 271, w: 1000, h: 96, size: 21, lineHeight: 1.5, color: t.ink }),
@@ -215,8 +221,9 @@ async function header(mode) {
 // Stack row
 // ---------------------------------------------------------------------------
 
-const STACK_H = 152;
-const ICON = 36;
+const STACK_H = 156;
+const ICON = 40;
+const ICON_Y = 20;
 
 async function stack(mode) {
   const t = THEMES[mode];
@@ -224,17 +231,20 @@ async function stack(mode) {
   const labels = await Promise.all(
     used.map((icon) => glyphs(icon.title, { w: 200, h: 20, size: 15, color: t.muted })),
   );
-  // Each item is as wide as its label; the gaps spread them edge to edge.
-  const widths = labels.map((l) => Math.max(ICON, Math.ceil(l.width)));
+  // Each item is as wide as its label (or icon), the gaps spread the items
+  // edge to edge, and the icon is centred over its label.
+  const widths = labels.map((l) => Math.max(ICON, l.width));
   const gap = (W - MARGIN * 2 - widths.reduce((a, b) => a + b, 0)) / (used.length - 1);
   let x = MARGIN;
   const items = used.map((icon, i) => {
-    const left = Math.round(x);
+    const center = x + widths[i] / 2;
     x += widths[i] + gap;
+    const iconX = (center - ICON / 2).toFixed(1);
+    const labelX = (center - labels[i].width / 2 - labels[i].left).toFixed(1);
     return (
       `<g class="i" style="animation-delay:${i * 60}ms">` +
-      `<path transform="translate(${left} 24) scale(${ICON / 24})" fill="${t.ink}" d="${icon.path}"/>` +
-      place(left, 24 + ICON + 14, labels[i].inner) +
+      `<path transform="translate(${iconX} ${ICON_Y}) scale(${ICON / 24})" fill="${t.ink}" d="${icon.path}"/>` +
+      place(labelX, ICON_Y + ICON + 16, labels[i].inner) +
       '</g>'
     );
   });
@@ -247,92 +257,77 @@ async function stack(mode) {
 }
 
 // ---------------------------------------------------------------------------
-// Contribution heatmap
+// Languages
 // ---------------------------------------------------------------------------
 
-const LEVELS = ['NONE', 'FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE'];
-const MIX = [0, 0.3, 0.55, 0.8, 1];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const TOP_LANGUAGES = 5;
+// Red marks the main language; the rest step down through the neutral ramp so each segment stays distinct.
+const RAMP = {
+  light: [RED, '#141414', '#55565C', '#8E8F94', '#BDBDC1'],
+  dark: [RED, '#EFEEEA', '#9A9A9F', '#626368', '#3A3B40'],
+};
+const BAR_Y = 48;
+const BAR_H = 16;
+const LANG_H = 156;
 
-function mix(a, b, k) {
-  const ch = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
-  return '#' + [0, 1, 2]
-    .map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * k).toString(16).padStart(2, '0'))
-    .join('')
-    .toUpperCase();
+// Byte totals per language, largest first: the top five plus "Other".
+function languageShares(repos) {
+  const bytes = new Map();
+  for (const repo of repos) {
+    for (const { size, node } of repo.languages.edges) bytes.set(node.name, (bytes.get(node.name) ?? 0) + size);
+  }
+  const total = [...bytes.values()].reduce((a, b) => a + b, 0);
+  if (!total) return [];
+  const sorted = [...bytes].sort((a, b) => b[1] - a[1]);
+  const shares = sorted.slice(0, TOP_LANGUAGES).map(([name, size]) => ({ name, share: size / total }));
+  const rest = sorted.slice(TOP_LANGUAGES).reduce((a, [, size]) => a + size, 0) / total;
+  if (rest >= 0.0005) shares.push({ name: 'Other', share: rest, other: true });
+  return shares;
 }
 
-function streaks(days) {
-  let longest = 0;
-  let run = 0;
-  for (const d of days) {
-    run = d.contributionCount > 0 ? run + 1 : 0;
-    longest = Math.max(longest, run);
-  }
-  // Today still counts as "on streak" if nothing has been pushed yet.
-  let i = days.length - 1;
-  if (i >= 0 && days[i].contributionCount === 0) i--;
-  let current = 0;
-  while (i >= 0 && days[i].contributionCount > 0) {
-    current++;
-    i--;
-  }
-  return { longest, current };
-}
+const percent = (share) => `${(share * 100).toFixed(1)}%`;
+const languagesAlt = (shares) =>
+  `Languages by bytes of code: ${shares.map((s) => `${s.name} ${percent(s.share)}`).join(', ')}.`;
 
-const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
-
-const GAP = 4;
-const PITCH = (W - MARGIN * 2 + GAP) / 53;
-const CELL = +(PITCH - GAP).toFixed(2);
-const GRID_Y = 64;
-const GRID_H = Math.round(PITCH * 7 - GAP);
-const HEAT_H = GRID_Y + GRID_H + 84;
-
-async function heatmap(mode, calendar) {
+async function languages(mode, shares) {
   const t = THEMES[mode];
-  const fills = MIX.map((k) => mix(t.rule, RED, k));
-  const days = calendar.weeks.flatMap((w) => w.contributionDays);
-  const { longest, current } = streaks(days);
+  const color = (s, i) => (s.other ? t.rule : RAMP[mode][i]);
+  const barW = W - MARGIN * 2;
+  const SEP = 3; // panel-coloured gap between segments
+  const MIN = 4; // keeps the smallest languages visible
+  const room = barW - SEP * (shares.length - 1);
+  const widths = shares.map((s) => Math.max(MIN, s.share * room));
+  widths[0] -= widths.reduce((a, b) => a + b, 0) - room; // the largest absorbs the minimums
 
-  const columns = calendar.weeks.map((week, col) => {
-    const x = +(MARGIN + col * PITCH).toFixed(2);
-    const cells = week.contributionDays.map((d) => {
-      const row = new Date(`${d.date}T00:00:00Z`).getUTCDay();
-      const level = LEVELS.indexOf(d.contributionLevel);
-      return `<rect x="${x}" y="${+(GRID_Y + row * PITCH).toFixed(2)}" width="${CELL}" height="${CELL}" rx="4" class="l${level}"/>`;
-    });
-    return `<g class="w" style="animation-delay:${col * 18}ms">${cells.join('')}</g>`;
+  let x = MARGIN;
+  const segments = shares.map((s, i) => {
+    const rect = `<rect x="${x.toFixed(1)}" y="${BAR_Y}" width="${widths[i].toFixed(1)}" height="${BAR_H}" fill="${color(s, i)}"/>`;
+    x += widths[i] + SEP;
+    return rect;
   });
 
-  // A month label sits over the first column whose week starts in it,
-  // unless the next label would crowd it.
-  const starts = [];
-  for (const [col, week] of calendar.weeks.entries()) {
-    const month = Number(week.contributionDays[0].date.slice(5, 7)) - 1;
-    if (starts.at(-1)?.month !== month) starts.push({ col, month });
+  const legend = [];
+  let lx = MARGIN;
+  for (const [i, s] of shares.entries()) {
+    const label = await glyphs(`${s.name} ${percent(s.share)}`, { w: 300, h: 22, size: 16, color: t.muted });
+    legend.push(
+      `<rect x="${lx}" y="${BAR_Y + BAR_H + 34}" width="12" height="12" rx="2" fill="${color(s, i)}"/>` +
+        place(lx + 20 - label.left, BAR_Y + BAR_H + 29, label.inner),
+    );
+    lx += Math.ceil(20 + label.width + 36);
   }
-  const labels = [];
-  for (const [i, { col, month }] of starts.entries()) {
-    if (i + 1 < starts.length && starts[i + 1].col - col < 3) continue;
-    labels.push(await text(MONTHS[month], { x: Math.round(MARGIN + col * PITCH), y: GRID_Y - 32, w: 48, h: 20, size: 15, color: t.muted }));
-  }
-
-  const stats =
-    `${plural(calendar.totalContributions, 'contribution')} in the last year · ` +
-    `Longest streak ${plural(longest, 'day')} · Current streak ${plural(current, 'day')}`;
-  const levelCss = fills.map((f, i) => `.l${i}{fill:${f}}`).join('');
 
   return svgDoc({
-    height: HEAT_H,
-    title: `Contribution calendar. ${stats}.`,
-    css: '@keyframes in{from{opacity:0}to{opacity:1}}.w{animation:in .5s ease-out both}',
+    height: LANG_H,
+    title: languagesAlt(shares),
+    css:
+      '@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}' +
+      '.bar{transform-box:fill-box;transform-origin:left;animation:grow 1.1s cubic-bezier(.16,1,.3,1) .2s both}',
     body:
-      `<style>${levelCss}</style>` +
-      panel(t.bg, HEAT_H) +
-      labels.join('') +
-      columns.join('') +
-      (await text(stats, { x: MARGIN, y: GRID_Y + GRID_H + 26, w: W - MARGIN * 2, h: 24, size: 17, color: t.muted })),
+      panel(t.bg, LANG_H) +
+      `<clipPath id="bar"><rect x="${MARGIN}" y="${BAR_Y}" width="${barW}" height="${BAR_H}" rx="${BAR_H / 2}"/></clipPath>` +
+      `<g clip-path="url(#bar)"><g class="bar">${segments.join('')}</g></g>` +
+      legend.join(''),
   });
 }
 
@@ -349,15 +344,25 @@ function token() {
   }
 }
 
+const HEADERS = () => ({ Authorization: `Bearer ${token()}`, 'User-Agent': 'profile-render' });
+
 async function graphql(query) {
   const res = await fetch('https://api.github.com/graphql', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json', 'User-Agent': 'profile-render' },
+    headers: { ...HEADERS(), 'Content-Type': 'application/json' },
     body: JSON.stringify({ query }),
   });
   const json = await res.json();
   if (!res.ok || json.errors) throw new Error(json.errors?.[0]?.message ?? `HTTP ${res.status}`);
   return json.data;
+}
+
+async function rest(path) {
+  const res = await fetch(`https://api.github.com${path}`, {
+    headers: { ...HEADERS(), Accept: 'application/vnd.github+json' },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
 }
 
 async function fetchPinned() {
@@ -368,21 +373,117 @@ async function fetchPinned() {
       }
     }
   }`);
-  return data.user.pinnedItems.nodes;
+  return pinnedBlock(data.user.pinnedItems.nodes);
 }
 
-async function fetchCalendar() {
+// Only the owner's own public, non-fork repositories. Co-authored work that
+// lives on other accounts is left out: its bytes are not all his.
+async function fetchLanguages() {
   const data = await graphql(`{
     user(login: "${USER}") {
-      contributionsCollection {
-        contributionCalendar {
-          totalContributions
-          weeks { contributionDays { date contributionCount contributionLevel } }
-        }
+      repositories(ownerAffiliations: OWNER, isFork: false, privacy: PUBLIC, first: 100) {
+        nodes { languages(first: 10, orderBy: { field: SIZE, direction: DESC }) { edges { size node { name } } } }
       }
     }
   }`);
-  return data.user.contributionsCollection.contributionCalendar;
+  return languageShares(data.user.repositories.nodes);
+}
+
+// ---------------------------------------------------------------------------
+// Recent activity
+// ---------------------------------------------------------------------------
+
+const ACTIVITY_LINES = 5;
+const TIME_ZONE = 'America/Managua';
+
+const repoLink = (full) => `[${full.split('/')[1]}](https://github.com/${full})`;
+const dayKey = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: TIME_ZONE });
+const pullNumber = (e) => e.payload.number ?? e.payload.pull_request?.number;
+const pullLink = (e) => `[#${pullNumber(e)}](https://github.com/${e.repo.name}/pull/${pullNumber(e)})`;
+
+function shortDate(iso) {
+  const date = new Date(iso);
+  const sameYear = date.getUTCFullYear() === new Date().getUTCFullYear();
+  return date.toLocaleDateString('en-US', {
+    month: 'short', day: 'numeric', year: sameYear ? undefined : 'numeric', timeZone: TIME_ZONE,
+  });
+}
+
+// What an event is worth a line as, or null.
+function activityKind(e) {
+  const p = e.payload ?? {};
+  if (e.type === 'PushEvent') return 'push';
+  if (e.type === 'CreateEvent' && p.ref_type === 'repository') return 'create';
+  if (e.type === 'PublicEvent') return 'public';
+  if (e.type === 'ReleaseEvent' && p.action === 'published') return 'release';
+  if (e.type === 'PullRequestEvent') {
+    if (p.action === 'merged' || (p.action === 'closed' && p.pull_request?.merged)) return 'merged';
+    if (p.action === 'opened') return 'opened';
+  }
+  return null;
+}
+
+// Distinct non-merge commits by the owner across one day's pushes to a
+// repository, or null when that cannot be told: a new branch, a force push,
+// a comparison too long to list (a merge of main), or an API error.
+async function commitCount(pushes) {
+  const shas = new Set();
+  for (const { payload: p, repo } of pushes) {
+    if (!p.before || !p.head || /^0+$/.test(p.before)) return null;
+    try {
+      const diff = await rest(`/repos/${repo.name}/compare/${p.before}...${p.head}`);
+      if (diff.status !== 'ahead' || diff.total_commits > diff.commits.length) return null;
+      for (const c of diff.commits) {
+        if (c.parents.length === 1 && (c.author?.login ?? c.committer?.login) === USER) shas.add(c.sha);
+      }
+    } catch {
+      return null;
+    }
+  }
+  return shas.size || null;
+}
+
+async function activityLine({ kind, repo, events }) {
+  const where = repoLink(repo);
+  const date = shortDate(events[0].created_at);
+  if (kind === 'push') {
+    const n = await commitCount(events);
+    return `- Pushed ${n ? `${n} commit${n === 1 ? '' : 's'} ` : ''}to ${where} · ${date}`;
+  }
+  if (kind === 'create') return `- Created ${where} · ${date}`;
+  if (kind === 'public') return `- Made ${where} public · ${date}`;
+  if (kind === 'release') {
+    const r = events[0].payload.release ?? {};
+    const tag = r.tag_name ?? r.name ?? 'a release';
+    return `- Released [${tag}](${r.html_url ?? `https://github.com/${repo}/releases`}) in ${where} · ${date}`;
+  }
+  const verb = kind === 'merged' ? 'Merged' : 'Opened';
+  const pulls = [...new Map(events.map((e) => [pullNumber(e), pullLink(e)])).values()];
+  return pulls.length === 1
+    ? `- ${verb} pull request ${pulls[0]} in ${where} · ${date}`
+    : `- ${verb} ${pulls.length} pull requests in ${where} · ${date}`;
+}
+
+// The last few meaningful public events, one line per kind, repository and
+// day, newest first. Pushes to the profile repository itself are skipped.
+async function fetchActivity() {
+  const events = (await rest(`/users/${USER}/events/public?per_page=100`))
+    .filter((e) => e.repo.name !== `${USER}/${USER}`)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+  const day = (e) => `${e.repo.name}#${pullNumber(e)}@${dayKey(e.created_at)}`;
+  const mergedSameDay = new Set(events.filter((e) => activityKind(e) === 'merged').map(day));
+  const groups = new Map();
+  for (const e of events) {
+    const kind = activityKind(e);
+    if (!kind || (kind === 'opened' && mergedSameDay.has(day(e)))) continue;
+    const key = `${kind}|${e.repo.name}|${dayKey(e.created_at)}`;
+    if (!groups.has(key)) groups.set(key, { kind, repo: e.repo.name, events: [] });
+    groups.get(key).events.push(e);
+  }
+  const lines = [];
+  for (const group of [...groups.values()].slice(0, ACTIVITY_LINES)) lines.push(await activityLine(group));
+  return lines.join('\n');
 }
 
 // ---------------------------------------------------------------------------
@@ -407,24 +508,47 @@ const picture = (name, alt) =>
   `<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/${name}-dark.svg">` +
   `<img src="./assets/${name}-light.svg" width="100%" align="top" alt="${esc(alt)}"></picture>`;
 
-function readme(pinned) {
+const block = (name, content) => `<!-- ${name}:start -->\n${content}\n<!-- ${name}:end -->`;
+
+function readme({ pinned, activity, languagesText }) {
   return [
     `<p>${picture('header', `${NAME}. ${ROLE}. ${AFFILIATION}. ${INTRO}`)}` +
       `${picture('stack', `Stack: ${STACK.filter((k) => icons[k]).map((k) => icons[k].title).join(', ')}.`)}</p>`,
     '#### Pinned',
-    `<!-- pinned:start -->\n${pinned}\n<!-- pinned:end -->`,
-    '#### Contributions',
-    picture('contributions', 'Contribution calendar for the last year.'),
+    block('pinned', pinned),
+    '#### Languages',
+    picture('languages', languagesText),
+    '#### Recent activity',
+    block('activity', activity),
     '#### Contact',
     `[LinkedIn](${LINKEDIN})\n<!-- Portfolio: add the link here once it is live. -->`,
     '',
   ].join('\n\n');
 }
 
-function previousPinned() {
-  if (!existsSync(README)) return '';
-  const match = readFileSync(README, 'utf8').match(/<!-- pinned:start -->\n([\s\S]*?)\n<!-- pinned:end -->/);
+const previousReadme = existsSync(README) ? readFileSync(README, 'utf8') : '';
+
+function previousBlock(name) {
+  const match = previousReadme.match(new RegExp(`<!-- ${name}:start -->\\n([\\s\\S]*?)\\n<!-- ${name}:end -->`));
   return match ? match[1] : '';
+}
+
+function previousLanguagesText() {
+  const match = previousReadme.match(/languages-light\.svg"[^>]*alt="([^"]*)"/);
+  return match ? match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&') : 'Languages by bytes of code.';
+}
+
+// Runs a data step. On failure, or when it finds nothing, it logs and
+// returns the fallback so the previous output stays in place.
+async function attempt(label, run, fallback) {
+  try {
+    const value = await run();
+    if (!value?.length) throw new Error('nothing to show');
+    return value;
+  } catch (err) {
+    console.warn(`${label} failed, keeping the previous version: ${err.message}`);
+    return fallback();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -435,28 +559,18 @@ async function main() {
   const missing = STACK.filter((key) => !icons[key]);
   if (missing.length) console.warn(`simple-icons is missing: ${missing.join(', ')}`);
 
-  let calendar = null;
-  try {
-    calendar = await fetchCalendar();
-  } catch (err) {
-    console.warn(`Contributions query failed, keeping the previous heatmap: ${err.message}`);
-  }
-
-  let pinned;
-  try {
-    pinned = pinnedBlock(await fetchPinned());
-  } catch (err) {
-    console.warn(`Pinned query failed, keeping the previous list: ${err.message}`);
-    pinned = previousPinned();
-  }
+  const pinned = await attempt('Pinned query', fetchPinned, () => previousBlock('pinned'));
+  const activity = await attempt('Activity call', fetchActivity, () => previousBlock('activity'));
+  const shares = await attempt('Languages query', fetchLanguages, () => null);
 
   for (const mode of Object.keys(THEMES)) {
     write(`header-${mode}.svg`, await header(mode));
     write(`stack-${mode}.svg`, await stack(mode));
-    if (calendar) write(`contributions-${mode}.svg`, await heatmap(mode, calendar));
+    if (shares) write(`languages-${mode}.svg`, await languages(mode, shares));
   }
-  writeFileSync(README, readme(pinned));
-  console.log(`Rendered header, stack${calendar ? ', contributions' : ''} and README.md`);
+  const languagesText = shares ? languagesAlt(shares) : previousLanguagesText();
+  writeFileSync(README, readme({ pinned, activity, languagesText }));
+  console.log(`Rendered header, stack${shares ? ', languages' : ''} and README.md`);
 }
 
 main().catch((err) => {

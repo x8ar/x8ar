@@ -8,9 +8,19 @@
 **[elepe](https://github.com/x8ar/elepe)** · A retro desktop companion for Spotify that plays whole albums one side at a time, like a record player
 <!-- pinned:end -->
 
-#### Contributions
+#### Languages
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/contributions-dark.svg"><img src="./assets/contributions-light.svg" width="100%" align="top" alt="Contribution calendar for the last year."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/languages-dark.svg"><img src="./assets/languages-light.svg" width="100%" align="top" alt="Languages by bytes of code: TypeScript 60.3%, Rust 30.3%, JavaScript 7.7%, CSS 1.6%, Python 0.1%."></picture>
+
+#### Recent activity
+
+<!-- activity:start -->
+- Opened pull request [#210](https://github.com/Josuedcm03/justifia/pull/210) in [justifia](https://github.com/Josuedcm03/justifia) · Dec 8
+- Merged 2 pull requests in [justifia](https://github.com/Josuedcm03/justifia) · Dec 7
+- Pushed to [justifia](https://github.com/Josuedcm03/justifia) · Dec 7
+- Merged 2 pull requests in [justifia](https://github.com/Josuedcm03/justifia) · Nov 30
+- Pushed 2 commits to [justifia](https://github.com/Josuedcm03/justifia) · Nov 30
+<!-- activity:end -->
 
 #### Contact
 
