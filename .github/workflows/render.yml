@@ -1,4 +1,4 @@
-name: Render profile images
+name: Render profile
 
 on:
   push:
@@ -20,11 +20,11 @@ jobs:
   render:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - run: npm ci
@@ -33,14 +33,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Commit images if changed
+      - name: Commit changes
         run: |
-          git add assets/
+          git add -A assets/ README.md
           if git diff --cached --quiet; then
-            echo "No image changes."
+            echo "Nothing changed."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: refresh profile images"
+          git commit -m "chore: refresh profile"
           git push

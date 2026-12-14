@@ -1,27 +1,71 @@
-// Renders the profile as stacked full-width slices (light + dark) into
-// assets/ using Satori. The README stacks them into one framed object; the
-// project slices are separate images so each one can carry its own link.
-// Everything is deterministic except the "Latest" value, which reads the
-// GitHub public events API at render time.
+// Renders the GitHub profile: three SVG images (header, stack, contribution
+// heatmap) in light and dark variants into assets/, and README.md with the
+// pinned repositories as plain markdown. Text is drawn with Satori so the
+// SVGs carry their own glyph outlines; everything else is hand-written SVG.
+//
+// Data comes from the GitHub GraphQL API (GITHUB_TOKEN, or `gh auth token`
+// locally). If a query fails, the previous heatmap and pinned block are kept.
 
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import satori from 'satori';
+import * as icons from 'simple-icons';
 
 const require = createRequire(import.meta.url);
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(ROOT, 'assets');
+const ASSETS = join(ROOT, 'assets');
+const README = join(ROOT, 'README.md');
 const USER = 'x8ar';
+
+// ---------------------------------------------------------------------------
+// Content
+// ---------------------------------------------------------------------------
+
+const NAME = 'Armando Alguera Arróliga';
+const ROLE = 'Full stack developer';
+const AFFILIATION = 'Systems Engineer · Universidad Americana · Managua, Nicaragua';
+const INTRO =
+  'Web applications built end to end, from the data model to the interface, with TypeScript, ' +
+  'Next.js and PostgreSQL. Planning comes before code: clear requirements, readable architecture ' +
+  'and systems that stay easy to maintain. Driven by curiosity about how each part works inside.';
+const LINKEDIN = 'https://www.linkedin.com/in/armando-arroliga-37098034b/';
+
+const STACK = [
+  'siTypescript', 'siJavascript', 'siReact', 'siNextdotjs', 'siTailwindcss', 'siLaravel',
+  'siPostgresql', 'siMysql', 'siRust', 'siTauri', 'siGit', 'siVercel',
+];
+
+// Used when a pinned repository has no description on GitHub.
+const DESCRIPTIONS = {
+  'Josuedcm03/justifia':
+    'Absence justification management system. Thesis project with Next.js, TypeScript and PostgreSQL.',
+  'Josuedcm03/justifia_laravel': 'The first version of Justifia, built with Laravel 12 and MySQL.',
+};
+
+// ---------------------------------------------------------------------------
+// Palette and grid
+// ---------------------------------------------------------------------------
+
+const RED = '#F20000';
+
+const THEMES = {
+  light: { bg: '#EFEEEA', ink: '#141414', muted: '#55565C', rule: '#D9D9DC' },
+  dark: { bg: '#0B0B0C', ink: '#EFEEEA', muted: '#9A9A9F', rule: '#1E1E21' },
+};
+
+const W = 1280;
+const MARGIN = 64; // the shared left edge of every image
+const RADIUS = 16;
 
 // ---------------------------------------------------------------------------
 // Fonts (Satori needs TTF/OTF/WOFF, not WOFF2)
 // ---------------------------------------------------------------------------
 
 function fontFile(pkg, file) {
-  const dir = dirname(require.resolve(`${pkg}/package.json`));
-  return readFileSync(join(dir, 'files', file));
+  return readFileSync(join(dirname(require.resolve(`${pkg}/package.json`)), 'files', file));
 }
 
 const FONTS = [
@@ -38,259 +82,41 @@ const FONTS = [
 );
 
 // ---------------------------------------------------------------------------
-// Palettes. Red is reserved for large type and fine graphic lines.
+// SVG helpers
 // ---------------------------------------------------------------------------
-
-const RED = '#F20000';
-
-const THEMES = {
-  light: {
-    bg: '#EFEEEA',
-    ink: '#141414',
-    name: RED,
-    muted: '#55565C',
-    rule: '#D9D9DC',
-    line: RED,
-    lineOpacity: 0.75,
-    lineWidth: 0.7,
-    micro: RED,
-    microOpacity: 0.75,
-  },
-  dark: {
-    bg: '#0B0B0C',
-    ink: '#EFEEEA',
-    name: RED,
-    muted: '#9A9A9F',
-    rule: 'rgba(239,238,234,.16)',
-    line: RED,
-    lineOpacity: 1,
-    lineWidth: 0.95,
-    micro: '#9A9A9F',
-    microOpacity: 0.7,
-  },
-};
-
-// ---------------------------------------------------------------------------
-// Content
-// ---------------------------------------------------------------------------
-
-const NAME = 'Armando Alguera Arróliga';
-const ROLE = 'Full stack developer';
-const AFFILIATION = 'Systems Engineer · Universidad Americana · Managua, Nicaragua';
-const INTRO =
-  'I build web applications end to end, from the database to the interface, mostly with ' +
-  'TypeScript, Next.js and PostgreSQL, and also with Laravel. I work in an orderly ' +
-  'way: I plan before I write code, and I like to understand how every part works inside.';
-const MICROTEXT = 'ARMANDO ALGUERA ARRÓLIGA · FULL STACK DEVELOPER · MANAGUA · ';
-const STACK = 'TypeScript, React, Next.js, PostgreSQL, Laravel';
-const LINKEDIN = 'linkedin.com/in/armando-arroliga-37098034b';
-const CUE = 'View repository';
-
-// Slices below the intro, top to bottom. `kind` picks the layout; `file`
-// overrides the default work-<id> asset name.
-const WORK = [
-  { id: 'contact', kind: 'contact', file: 'contact' },
-  {
-    id: 'justifia',
-    kind: 'project',
-    name: 'Justifia',
-    text: 'Absence justification management system',
-    meta: 'Thesis · Next.js, TypeScript, PostgreSQL',
-    motif: { k: 7, copies: 8, spread: 0.5, terms: [[1, 1], [0.7, -6], [0.1, 8, 0.6]] },
-  },
-  {
-    id: 'justifia-laravel',
-    kind: 'subentry',
-    name: 'Justifia · Laravel edition',
-    text: 'The first version: Laravel 12 and MySQL',
-  },
-  {
-    id: 'elepe',
-    kind: 'project',
-    name: 'Elepé',
-    text: 'A desktop record player for Spotify',
-    meta: 'Personal · Rust, Tauri, TypeScript',
-    motif: { k: 11, copies: 6, spread: 0.62, terms: [[1, 1], [1, -10], [0.08, 23, 1.6]] },
-  },
-];
-
-// ---------------------------------------------------------------------------
-// Grid. Every slice is 1280 wide and shares the same margins and frame, so
-// the stack reads as one object. Fixed block heights keep graphic positions
-// known to the underlay.
-// ---------------------------------------------------------------------------
-
-const W = 1280;
-const FRAME = 24; // microtext frame line (distance from the outer edge)
-const CORNER = FRAME + 12; // microtext stops short of the corners
-const MARGIN = 80; // side margins, the shared left edge
-const COL2 = 540; // second grid line
-const COL3 = 980; // third grid line
-
-// Intro slice
-const TOP = 82;
-const HEAD_H = 222; // name + role + affiliation
-const GAP = 44;
-const BAND_H = 60;
-const BAND_Y = TOP + HEAD_H + GAP;
-const INTRO_H = 4 * 36;
-const FOOT_H = 52;
-const LABEL_H = 19;
-const INTRO_SLICE_H = BAND_Y + BAND_H + GAP + INTRO_H + 40 + FOOT_H + 48;
-
-// Contact slice
-const CONTACT_H = 142;
-
-// Work slices
-const PROJECT_H = 252;
-const SUBENTRY_H = 150;
-const BOTTOM_EXTRA = 34; // room for the bottom microtext on the last slice
-const MOTIF_BOX = { x: 820, y: 26, width: W - MARGIN - 820, height: 150 };
-
-function sliceHeight(item, index) {
-  const base = { contact: CONTACT_H, subentry: SUBENTRY_H, project: PROJECT_H }[item.kind];
-  return base + (index === WORK.length - 1 ? BOTTOM_EXTRA : 0);
-}
-
-const SLICE_HEIGHTS = [INTRO_SLICE_H, ...WORK.map(sliceHeight)];
-const STACK_H = SLICE_HEIGHTS.reduce((a, b) => a + b, 0);
-
-// ---------------------------------------------------------------------------
-// Guilloche geometry
-// ---------------------------------------------------------------------------
-
-const round = (v) => Math.round(v * 10) / 10;
-
-function polyline(pts) {
-  let d = `M${pts[0][0]} ${pts[0][1]}`;
-  for (let i = 1; i < pts.length; i++) {
-    const dx = +(pts[i][0] - pts[i - 1][0]).toFixed(1);
-    const dy = +(pts[i][1] - pts[i - 1][1]).toFixed(1);
-    if (dx || dy) d += `l${dx} ${dy}`;
-  }
-  return `<path pathLength="1" d="${d.replace(/ -/g, '-')}"/>`;
-}
-
-function strokeGroup(theme, paths, extra = '') {
-  return (
-    `<g class="gl" fill="none" stroke="${theme.line}" stroke-opacity="${theme.lineOpacity}" ` +
-    `stroke-width="${theme.lineWidth}" stroke-linejoin="round" stroke-linecap="round"${extra}>` +
-    `${paths.join('')}</g>`
-  );
-}
-
-// The full-width band: strands woven inside a gently beaded envelope,
-// like a banknote border.
-//   kind 'wave': v = E(s) * sin(2*pi*s/wavelength + phi)
-//   kind 'edge': a fine ripple riding on the envelope, on both sides
-const BAND = {
-  x0: MARGIN,
-  y0: BAND_Y + BAND_H / 2,
-  length: W - 2 * MARGIN,
-  halfWidth: 24,
-  bead: 140,
-  beadDepth: 0.12,
-  layers: [
-    { kind: 'wave', copies: 6, wavelength: 140, scale: 1, phase: 0, step: 2.5 },
-    { kind: 'wave', copies: 3, wavelength: 70, scale: 0.55, phase: 0.4, step: 1.6 },
-    { kind: 'edge', copies: 1, wavelength: 20, ripple: 2.6, scale: 1.08, phase: 0, step: 2 },
-  ],
-};
-
-function bandPaths(layer) {
-  const { x0, y0, length, halfWidth, bead, beadDepth } = BAND;
-  // Bead phase is centred so both ends of the band match.
-  const envelope = (s) =>
-    halfWidth * (1 - beadDepth * (0.5 - 0.5 * Math.cos((2 * Math.PI * (s - length / 2)) / bead)));
-  const n = Math.ceil(length / layer.step);
-  const curves = [];
-  for (let c = 0; c < layer.copies; c++) {
-    const phi = layer.phase + (2 * Math.PI * c) / layer.copies;
-    for (const side of layer.kind === 'edge' ? [1, -1] : [1]) {
-      const pts = [];
-      for (let i = 0; i <= n; i++) {
-        const s = (length * i) / n;
-        const e = envelope(s);
-        const v = layer.kind === 'wave'
-          ? layer.scale * e * Math.sin((2 * Math.PI * s) / layer.wavelength + phi)
-          : side * (e * layer.scale + layer.ripple * Math.sin((2 * Math.PI * s) / layer.wavelength + phi));
-        pts.push([round(x0 + s), round(y0 + v)]);
-      }
-      curves.push(polyline(pts));
-    }
-  }
-  return curves;
-}
-
-const band = (theme) => strokeGroup(theme, BAND.layers.flatMap(bandPaths));
-
-// Project motifs: woven rosettes of one family, each project with its own
-// fixed parameters, clipped to the motif box at the right margin.
-//
-// z(t) = sum a e^{i(n t + p)} with every n congruent to 1 (mod k): a closed
-// curve with k petals. The large retrograde term pulls the strands close to
-// the centre, so the rosette is filled rather than ring shaped. Copies span
-// only part of each sector, which keeps the outer contour lobed.
-function rosettePaths({ k, copies, spread, terms }) {
-  const cx = 1136, cy = MOTIF_BOX.y + MOTIF_BOX.height / 2, R = 56, samples = 720;
-  const norm = terms.reduce((sum, [a]) => sum + a, 0);
-  const paths = [];
-  for (let c = 0; c < copies; c++) {
-    const rot = ((2 * Math.PI) / k) * spread * (c / copies);
-    const pts = [];
-    for (let i = 0; i <= samples; i++) {
-      const t = (2 * Math.PI * i) / samples;
-      let x = 0, y = 0;
-      for (const [a, n, p = 0] of terms) {
-        x += a * Math.cos(n * t + p);
-        y += a * Math.sin(n * t + p);
-      }
-      const xr = x * Math.cos(rot) - y * Math.sin(rot);
-      const yr = x * Math.sin(rot) + y * Math.cos(rot);
-      pts.push([round(cx + (R / norm) * xr), round(cy + (R / norm) * yr)]);
-    }
-    paths.push(polyline(pts));
-  }
-  return paths;
-}
-
-function motif(params, theme) {
-  const { x, y, width, height } = MOTIF_BOX;
-  return (
-    `<clipPath id="mbox"><rect x="${x + 60}" y="${y}" width="${width - 60}" height="${height}"/></clipPath>` +
-    // A notch quieter than the band so the motif never fights the name.
-    strokeGroup(theme, rosettePaths(params), ' clip-path="url(#mbox)" opacity="0.5"')
-  );
-}
-
-const ANIMATION_CSS =
-  '@keyframes gl-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}' +
-  '@media (prefers-reduced-motion:no-preference){' +
-  '.gl path{stroke-dasharray:1 1;animation:gl-draw 2.5s cubic-bezier(.16,1,.3,1) 1 forwards}}' +
-  '@media (prefers-reduced-motion:reduce){.gl path{animation:none;stroke-dasharray:none}}';
-
-// ---------------------------------------------------------------------------
-// Satori helpers
-// ---------------------------------------------------------------------------
-
-const h = (type, style, children) => ({
-  type,
-  props: { style: { boxSizing: 'border-box', ...style }, children },
-});
-
-const render = (node, width, height) => satori(node, { width, height, fonts: FONTS });
 
 function esc(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-// Strip Satori's outer <svg>, namespace its ids so fragments can be nested,
-// and compact the glyph outlines.
-function fragment(svg, prefix) {
-  const inner = svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
-  return inner
-    .replace(/satori_/g, `${prefix}_`)
+let textId = 0;
+
+// Text as glyph outlines inside a w x h box, plus its drawn width.
+async function glyphs(content, { w, h, size, color, weight = 400, family = 'Archivo', lineHeight = 1.25 }) {
+  const node = {
+    type: 'div',
+    props: {
+      style: { display: 'flex', width: w, height: h, fontFamily: family, fontWeight: weight, fontSize: size, lineHeight, color },
+      children: content,
+    },
+  };
+  const svg = await satori(node, { width: w, height: h, fonts: FONTS });
+  // Every glyph command has an even number of absolute coordinates, so the
+  // even positions are x values.
+  const xs = [...svg.matchAll(/ d="([^"]*)"/g)].flatMap(([, d]) =>
+    (d.match(/-?\d*\.?\d+/g) ?? []).filter((_, i) => i % 2 === 0).map(Number));
+  const inner = svg
+    .replace(/^<svg[^>]*>/, '')
+    .replace(/<\/svg>\s*$/, '')
+    .replace(/satori_/g, `t${textId++}_`)
     .replace(/ d="([^"]*)"/g, (_, d) => ` d="${compactPath(d)}"`);
+  return { inner, width: xs.length ? Math.max(...xs) : 0 };
+}
+
+const place = (x, y, inner) => `<g transform="translate(${x} ${y})">${inner}</g>`;
+
+async function text(content, { x, y, ...style }) {
+  return place(x, y, (await glyphs(content, style)).inner);
 }
 
 // Satori writes glyphs as absolute M/L/Q/C/Z commands with one decimal.
@@ -334,277 +160,303 @@ function compactPath(d) {
   return out;
 }
 
-// ---------------------------------------------------------------------------
-// Microtext frame (security-printing style)
-// ---------------------------------------------------------------------------
-
-const MICRO_SIZE = 7;
-const MICRO_BOX = 10;
-const MICRO_GAP = 5.2; // space + letter spacing between repeats
-
-// The phrase is rendered once and tiled with <use>. Positions are computed
-// along the whole stack, so the side text runs on unbroken from one slice
-// to the next.
-async function microUnit(theme) {
-  const node = h('div', {
-    width: 600, height: MICRO_BOX, display: 'flex', alignItems: 'center',
-    fontFamily: 'Archivo', fontWeight: 600, fontSize: MICRO_SIZE, letterSpacing: 1.4,
-    color: theme.micro, whiteSpace: 'nowrap',
-  }, MICROTEXT.trim());
-  const svg = await render(node, 600, MICRO_BOX);
-  let maxX = 0; // right edge of the last glyph (x values sit at even positions)
-  for (const [, d] of svg.matchAll(/ d="([^"]*)"/g)) {
-    const nums = d.match(/-?\d*\.?\d+/g) ?? [];
-    for (let k = 0; k < nums.length; k += 2) maxX = Math.max(maxX, Number(nums[k]));
-  }
-  return {
-    advance: Math.round((maxX + MICRO_GAP) * 10) / 10,
-    glyphs: fragment(svg, 'mu').replace(/<mask[\s\S]*?<\/mask>/g, '').replace(/ mask="[^"]*"/g, ''),
-  };
-}
-
-// One strip: phrase copies covering local x in [from, to], placed by `transform`.
-function microStrip(id, unit, from, to, transform) {
-  const uses = [];
-  for (let k = Math.floor(from / unit.advance); k * unit.advance < to; k++) {
-    uses.push(`<use xlink:href="#mu" x="${round(k * unit.advance)}"/>`);
-  }
+// Rounded panel. `corners` picks which corners are rounded: top, bottom, all.
+function panel(fill, height, corners = 'all') {
+  const t = corners === 'bottom' ? 0 : RADIUS;
+  const b = corners === 'top' ? 0 : RADIUS;
   return (
-    `<clipPath id="${id}"><rect x="${round(from)}" width="${round(to - from)}" height="${MICRO_BOX}"/></clipPath>` +
-    `<g transform="${transform}"><g clip-path="url(#${id})">${uses.join('')}</g></g>`
+    `<path fill="${fill}" d="M${t} 0H${W - t}a${t} ${t} 0 0 1 ${t} ${t}V${height - b}` +
+    `a${b} ${b} 0 0 1 -${b} ${b}H${b}a${b} ${b} 0 0 1 -${b} -${b}V${t}a${t} ${t} 0 0 1 ${t} -${t}z"/>`
   );
 }
 
-// `y0` is the slice's offset within the stack, `height` its own height.
-function microFrame(theme, unit, { y0, height, top, bottom }) {
-  const half = MICRO_BOX / 2;
-  const startY = top ? CORNER : 0; // slice-local span covered by the sides
-  const endY = bottom ? height - CORNER : height;
-  // Right side reads downward from the stack's top-right corner.
-  const right = microStrip('cr', unit, y0 + startY - CORNER, y0 + endY - CORNER,
-    `translate(${W - FRAME + half} ${CORNER - y0}) rotate(90)`);
-  // Left side reads upward from the stack's bottom-left corner.
-  const origin = STACK_H - CORNER;
-  const left = microStrip('cl', unit, origin - (y0 + endY), origin - (y0 + startY),
-    `translate(${FRAME - half} ${origin - y0}) rotate(-90)`);
-  let out = `<defs><g id="mu">${unit.glyphs}</g></defs><g opacity="${theme.microOpacity}">${left}${right}`;
-  if (top) out += microStrip('ct', unit, 0, W - 2 * CORNER, `translate(${CORNER} ${FRAME - half})`);
-  if (bottom) out += microStrip('cb', unit, 0, W - 2 * CORNER, `translate(${CORNER} ${height - FRAME - half})`);
-  return out + '</g>';
+// Animations only run when the reader has not asked for reduced motion, so
+// the static default is always the final state.
+function svgDoc({ height, title, css = '', body }) {
+  const style = css ? `<style>@media (prefers-reduced-motion:no-preference){${css}}</style>` : '';
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${height}" ` +
+    `viewBox="0 0 ${W} ${height}" role="img" aria-label="${esc(title)}">` +
+    `<title>${esc(title)}</title>${style}${body}</svg>\n`
+  );
 }
 
 // ---------------------------------------------------------------------------
-// Latest public activity (repos owned by the user only)
+// Header
 // ---------------------------------------------------------------------------
 
-async function latestActivity() {
-  try {
-    const headers = { Accept: 'application/vnd.github+json', 'User-Agent': `${USER}-profile-render` };
-    if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-    const res = await fetch(`https://api.github.com/users/${USER}/events/public?per_page=100`, {
-      headers, signal: AbortSignal.timeout(10_000),
+const HEADER_H = 388;
+
+async function header(mode) {
+  const t = THEMES[mode];
+  const ruleY = 161;
+  const body = [
+    panel(t.bg, HEADER_H, 'top'),
+    await text(NAME, {
+      x: MARGIN - 3, y: 44, w: W - MARGIN * 2, h: 106,
+      size: 100, weight: 700, family: 'Archivo Narrow', lineHeight: 1, color: RED,
+    }),
+    `<path class="rule" d="M${MARGIN} ${ruleY}h96" stroke="${RED}" stroke-width="3" pathLength="1" fill="none"/>`,
+    await text(ROLE, { x: MARGIN, y: 187, w: 800, h: 36, size: 28, weight: 600, color: t.ink }),
+    await text(AFFILIATION, { x: MARGIN, y: 227, w: 900, h: 28, size: 19, color: t.muted }),
+    await text(INTRO, { x: MARGIN, y: 271, w: 1000, h: 96, size: 21, lineHeight: 1.5, color: t.ink }),
+  ];
+  return svgDoc({
+    height: HEADER_H,
+    title: `${NAME}. ${ROLE}. ${AFFILIATION}. ${INTRO}`,
+    css:
+      '@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}' +
+      '.rule{stroke-dasharray:1;animation:draw 1.2s cubic-bezier(.16,1,.3,1) .3s both}',
+    body: body.join(''),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Stack row
+// ---------------------------------------------------------------------------
+
+const STACK_H = 152;
+const ICON = 36;
+
+async function stack(mode) {
+  const t = THEMES[mode];
+  const used = STACK.filter((key) => icons[key]).map((key) => icons[key]);
+  const labels = await Promise.all(
+    used.map((icon) => glyphs(icon.title, { w: 200, h: 20, size: 15, color: t.muted })),
+  );
+  // Each item is as wide as its label; the gaps spread them edge to edge.
+  const widths = labels.map((l) => Math.max(ICON, Math.ceil(l.width)));
+  const gap = (W - MARGIN * 2 - widths.reduce((a, b) => a + b, 0)) / (used.length - 1);
+  let x = MARGIN;
+  const items = used.map((icon, i) => {
+    const left = Math.round(x);
+    x += widths[i] + gap;
+    return (
+      `<g class="i" style="animation-delay:${i * 60}ms">` +
+      `<path transform="translate(${left} 24) scale(${ICON / 24})" fill="${t.ink}" d="${icon.path}"/>` +
+      place(left, 24 + ICON + 14, labels[i].inner) +
+      '</g>'
+    );
+  });
+  return svgDoc({
+    height: STACK_H,
+    title: `Stack: ${used.map((i) => i.title).join(', ')}.`,
+    css: '@keyframes in{from{opacity:0}to{opacity:1}}.i{animation:in .6s ease-out both}',
+    body: panel(t.bg, STACK_H, 'bottom') + items.join(''),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Contribution heatmap
+// ---------------------------------------------------------------------------
+
+const LEVELS = ['NONE', 'FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE'];
+const MIX = [0, 0.3, 0.55, 0.8, 1];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function mix(a, b, k) {
+  const ch = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  return '#' + [0, 1, 2]
+    .map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * k).toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
+}
+
+function streaks(days) {
+  let longest = 0;
+  let run = 0;
+  for (const d of days) {
+    run = d.contributionCount > 0 ? run + 1 : 0;
+    longest = Math.max(longest, run);
+  }
+  // Today still counts as "on streak" if nothing has been pushed yet.
+  let i = days.length - 1;
+  if (i >= 0 && days[i].contributionCount === 0) i--;
+  let current = 0;
+  while (i >= 0 && days[i].contributionCount > 0) {
+    current++;
+    i--;
+  }
+  return { longest, current };
+}
+
+const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+
+const GAP = 4;
+const PITCH = (W - MARGIN * 2 + GAP) / 53;
+const CELL = +(PITCH - GAP).toFixed(2);
+const GRID_Y = 64;
+const GRID_H = Math.round(PITCH * 7 - GAP);
+const HEAT_H = GRID_Y + GRID_H + 84;
+
+async function heatmap(mode, calendar) {
+  const t = THEMES[mode];
+  const fills = MIX.map((k) => mix(t.rule, RED, k));
+  const days = calendar.weeks.flatMap((w) => w.contributionDays);
+  const { longest, current } = streaks(days);
+
+  const columns = calendar.weeks.map((week, col) => {
+    const x = +(MARGIN + col * PITCH).toFixed(2);
+    const cells = week.contributionDays.map((d) => {
+      const row = new Date(`${d.date}T00:00:00Z`).getUTCDay();
+      const level = LEVELS.indexOf(d.contributionLevel);
+      return `<rect x="${x}" y="${+(GRID_Y + row * PITCH).toFixed(2)}" width="${CELL}" height="${CELL}" rx="4" class="l${level}"/>`;
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const events = await res.json();
-    const own = `${USER}/`.toLowerCase();
-    const ev = Array.isArray(events)
-      ? events.find((e) => {
-          const name = String(e?.repo?.name ?? '').toLowerCase();
-          return name.startsWith(own) && name !== `${own}${USER}`;
-        })
-      : null;
-    if (!ev) return null;
-    return { repo: ev.repo.name.split('/')[1], date: String(ev.created_at).slice(0, 10) };
-  } catch (err) {
-    console.warn(`activity: falling back (${err.message})`);
-    return null;
+    return `<g class="w" style="animation-delay:${col * 18}ms">${cells.join('')}</g>`;
+  });
+
+  // A month label sits over the first column whose week starts in it,
+  // unless the next label would crowd it.
+  const starts = [];
+  for (const [col, week] of calendar.weeks.entries()) {
+    const month = Number(week.contributionDays[0].date.slice(5, 7)) - 1;
+    if (starts.at(-1)?.month !== month) starts.push({ col, month });
+  }
+  const labels = [];
+  for (const [i, { col, month }] of starts.entries()) {
+    if (i + 1 < starts.length && starts[i + 1].col - col < 3) continue;
+    labels.push(await text(MONTHS[month], { x: Math.round(MARGIN + col * PITCH), y: GRID_Y - 32, w: 48, h: 20, size: 15, color: t.muted }));
+  }
+
+  const stats =
+    `${plural(calendar.totalContributions, 'contribution')} in the last year · ` +
+    `Longest streak ${plural(longest, 'day')} · Current streak ${plural(current, 'day')}`;
+  const levelCss = fills.map((f, i) => `.l${i}{fill:${f}}`).join('');
+
+  return svgDoc({
+    height: HEAT_H,
+    title: `Contribution calendar. ${stats}.`,
+    css: '@keyframes in{from{opacity:0}to{opacity:1}}.w{animation:in .5s ease-out both}',
+    body:
+      `<style>${levelCss}</style>` +
+      panel(t.bg, HEAT_H) +
+      labels.join('') +
+      columns.join('') +
+      (await text(stats, { x: MARGIN, y: GRID_Y + GRID_H + 26, w: W - MARGIN * 2, h: 24, size: 17, color: t.muted })),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// GitHub data
+// ---------------------------------------------------------------------------
+
+function token() {
+  if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
+  try {
+    return execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
   }
 }
 
-// ---------------------------------------------------------------------------
-// Slices
-// ---------------------------------------------------------------------------
-
-function svgDoc({ theme, height, title, layers }) {
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ` +
-    `width="${W}" height="${height}" viewBox="0 0 ${W} ${height}" role="img" aria-label="${esc(title)}">` +
-    `<title>${esc(title)}</title><style>${ANIMATION_CSS}</style>` +
-    `<rect width="${W}" height="${height}" fill="${theme.bg}"/>` +
-    layers.join('') +
-    '</svg>\n'
-  );
-}
-
-function label(t, text, style = {}) {
-  return h('div', { fontSize: 15, fontWeight: 600, color: t.muted, lineHeight: 1.25, ...style }, text);
-}
-
-function footerColumn(t, width, title, lines) {
-  return h('div', { display: 'flex', flexDirection: 'column', width }, [
-    label(t, title, { marginBottom: 10 }),
-    ...lines.map((line) => (typeof line === 'string'
-      ? h('div', { fontSize: 17, color: t.ink, lineHeight: 1.45 }, line)
-      : line)),
-  ]);
-}
-
-async function introSlice(mode, act, unit) {
-  const t = THEMES[mode];
-  const height = INTRO_SLICE_H;
-  const latest = h('div', { display: 'flex', alignItems: 'center', fontSize: 17, color: t.ink, lineHeight: 1.45 }, [
-    // The single accent mark.
-    h('div', { width: 7, height: 7, backgroundColor: RED, marginRight: 10, flexShrink: 0 }, []),
-    h('div', { display: 'flex' }, act ? `${act.repo} · ${act.date}` : `github.com/${USER}`),
-  ]);
-  const node = h('div', {
-    width: W, height, display: 'flex', flexDirection: 'column',
-    padding: `${TOP}px ${MARGIN}px 0`, fontFamily: 'Archivo', color: t.ink,
-  }, [
-    h('div', { height: HEAD_H, display: 'flex', flexDirection: 'column' }, [
-      h('div', {
-        fontFamily: 'Archivo Narrow', fontWeight: 700, fontSize: 104, lineHeight: 1,
-        color: t.name, marginLeft: -5,
-      }, NAME),
-      h('div', { fontSize: 30, fontWeight: 600, lineHeight: 1.2, marginTop: 22 }, ROLE),
-      h('div', { fontSize: 20, color: t.muted, lineHeight: 1.3, marginTop: 10 }, AFFILIATION),
-    ]),
-    h('div', { height: BAND_H, marginTop: GAP, flexShrink: 0 }, []), // band, drawn underneath
-    h('div', { fontSize: 24, lineHeight: 1.5, marginTop: GAP, maxWidth: 780, height: INTRO_H }, INTRO),
-    h('div', { display: 'flex', marginTop: 40, height: FOOT_H }, [
-      footerColumn(t, COL2 - MARGIN, 'Stack', [STACK]),
-      footerColumn(t, W - MARGIN - COL2, 'Latest', [latest]),
-    ]),
-  ]);
-  const latestText = act ? `${act.repo} (${act.date})` : `github.com/${USER}`;
-  const title =
-    `${NAME}. ${ROLE}. ${AFFILIATION}. ${INTRO} Stack: ${STACK}. ` +
-    `Latest public activity: ${latestText}.`;
-  return svgDoc({
-    theme: t, height, title,
-    layers: [
-      microFrame(t, unit, { y0: 0, height, top: true, bottom: false }),
-      band(t),
-      fragment(await render(node, W, height), 'pb'),
-    ],
+async function graphql(query) {
+  const res = await fetch('https://api.github.com/graphql', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json', 'User-Agent': 'profile-render' },
+    body: JSON.stringify({ query }),
   });
+  const json = await res.json();
+  if (!res.ok || json.errors) throw new Error(json.errors?.[0]?.message ?? `HTTP ${res.status}`);
+  return json.data;
 }
 
-function projectNode(item, t, height) {
-  return h('div', {
-    width: W, height, display: 'flex', padding: `0 ${MARGIN}px`, fontFamily: 'Archivo', color: t.ink,
-  }, [
-    h('div', {
-      display: 'flex', flexDirection: 'column', width: '100%', height: PROJECT_H,
-      borderTop: `1px solid ${t.rule}`, paddingTop: 48,
-    }, [
-      h('div', { fontFamily: 'Archivo Narrow', fontWeight: 700, fontSize: 76, lineHeight: 1, marginLeft: -3 }, item.name),
-      h('div', { fontSize: 24, lineHeight: 1.3, marginTop: 18 }, item.text),
-      h('div', { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 8 }, [
-        h('div', { fontSize: 17, color: t.muted, lineHeight: 1.3 }, item.meta),
-        cue(t),
-      ]),
-    ]),
-  ]);
+async function fetchPinned() {
+  const data = await graphql(`{
+    user(login: "${USER}") {
+      pinnedItems(first: 6, types: REPOSITORY) {
+        nodes { ... on Repository { name nameWithOwner description url } }
+      }
+    }
+  }`);
+  return data.user.pinnedItems.nodes;
 }
 
-// "View repository" plus a drawn arrow: the Archivo subsets have no U+2192.
-function arrow(color, size = 1, stroke = 1.6) {
-  return h('div', { display: 'flex', position: 'relative', width: 14 * size, height: 10 * size, marginLeft: 8 * size }, [
-    h('div', { position: 'absolute', left: 0, top: 5 * size - stroke / 2, width: 13 * size, height: stroke, backgroundColor: color }, []),
-    h('div', {
-      position: 'absolute', right: 1.2 * size, top: 1.5 * size, width: 7 * size, height: 7 * size,
-      borderTop: `${stroke}px solid ${color}`, borderRight: `${stroke}px solid ${color}`,
-      transform: 'rotate(45deg)',
-    }, []),
-  ]);
+async function fetchCalendar() {
+  const data = await graphql(`{
+    user(login: "${USER}") {
+      contributionsCollection {
+        contributionCalendar {
+          totalContributions
+          weeks { contributionDays { date contributionCount contributionLevel } }
+        }
+      }
+    }
+  }`);
+  return data.user.contributionsCollection.contributionCalendar;
 }
 
-function cue(t) {
-  return h('div', { display: 'flex', alignItems: 'center', fontSize: 16, fontWeight: 600, color: t.muted, lineHeight: 1.3 }, [
-    h('div', { display: 'flex' }, CUE),
-    arrow(t.muted),
-  ]);
+// ---------------------------------------------------------------------------
+// README
+// ---------------------------------------------------------------------------
+
+function sentence(s) {
+  const trimmed = s.trim().replace(/\.+$/, '');
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
-// Contact: a hairline, the LinkedIn link, then the lead-in to the projects.
-function contactNode(t, height) {
-  return h('div', {
-    width: W, height, display: 'flex', padding: `0 ${MARGIN}px`, fontFamily: 'Archivo', color: t.ink,
-  }, [
-    h('div', {
-      display: 'flex', flexDirection: 'column', width: '100%', height,
-      borderTop: `1px solid ${t.rule}`, paddingTop: 24,
-    }, [
-      label(t, 'Elsewhere', { marginBottom: 8 }),
-      h('div', { display: 'flex', alignItems: 'center' }, [
-        h('div', { display: 'flex', alignItems: 'center', fontSize: 22, fontWeight: 600, lineHeight: 1.3 }, [
-          h('div', { display: 'flex' }, 'LinkedIn'),
-          arrow(t.ink, 1.15, 1.8),
-        ]),
-        h('div', { fontSize: 15, color: t.muted, lineHeight: 1.3, marginLeft: 20 }, LINKEDIN),
-      ]),
-      label(t, 'Selected work', { marginTop: 26, height: LABEL_H }),
-    ]),
-  ]);
+function pinnedBlock(repos) {
+  return repos
+    .map((r) => {
+      const description = r.description || DESCRIPTIONS[r.nameWithOwner];
+      return `**[${r.name}](${r.url})**` + (description ? ` · ${sentence(description)}` : '');
+    })
+    .join('\n\n');
 }
 
-// A sub-entry hangs off the project above it: no rule, smaller name.
-function subentryNode(item, t, height) {
-  return h('div', {
-    width: W, height, display: 'flex', flexDirection: 'column', padding: `14px ${MARGIN}px 0`,
-    fontFamily: 'Archivo', color: t.ink,
-  }, [
-    h('div', { fontFamily: 'Archivo Narrow', fontWeight: 700, fontSize: 40, lineHeight: 1, marginLeft: -2 }, item.name),
-    h('div', { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 12 }, [
-      h('div', { fontSize: 20, lineHeight: 1.3 }, item.text),
-      cue(t),
-    ]),
-  ]);
+const picture = (name, alt) =>
+  `<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/${name}-dark.svg">` +
+  `<img src="./assets/${name}-light.svg" width="100%" align="top" alt="${esc(alt)}"></picture>`;
+
+function readme(pinned) {
+  return [
+    `<p>${picture('header', `${NAME}. ${ROLE}. ${AFFILIATION}. ${INTRO}`)}` +
+      `${picture('stack', `Stack: ${STACK.filter((k) => icons[k]).map((k) => icons[k].title).join(', ')}.`)}</p>`,
+    '#### Pinned',
+    `<!-- pinned:start -->\n${pinned}\n<!-- pinned:end -->`,
+    '#### Contributions',
+    picture('contributions', 'Contribution calendar for the last year.'),
+    '#### Contact',
+    `[LinkedIn](${LINKEDIN})\n<!-- Portfolio: add the link here once it is live. -->`,
+    '',
+  ].join('\n\n');
 }
 
-async function workSlice(item, index, mode, unit) {
-  const t = THEMES[mode];
-  const height = SLICE_HEIGHTS[index + 1];
-  const y0 = SLICE_HEIGHTS.slice(0, index + 1).reduce((a, b) => a + b, 0);
-  const last = index === WORK.length - 1;
-  const node = {
-    contact: () => contactNode(t, height),
-    subentry: () => subentryNode(item, t, height),
-    project: () => projectNode(item, t, height),
-  }[item.kind]();
-  const title = {
-    contact: `Elsewhere: LinkedIn, ${LINKEDIN}. Selected work follows.`,
-    subentry: `${item.name}: ${item.text}. View repository.`,
-    project: `${item.name}: ${item.text}. ${item.meta}. View repository.`,
-  }[item.kind];
-  return svgDoc({
-    theme: t, height, title,
-    layers: [
-      microFrame(t, unit, { y0, height, top: false, bottom: last }),
-      item.kind === 'project' ? motif(item.motif, t) : '',
-      fragment(await render(node, W, height), 'pb'),
-    ],
-  });
+function previousPinned() {
+  if (!existsSync(README)) return '';
+  const match = readFileSync(README, 'utf8').match(/<!-- pinned:start -->\n([\s\S]*?)\n<!-- pinned:end -->/);
+  return match ? match[1] : '';
 }
 
 // ---------------------------------------------------------------------------
 
 async function main() {
-  mkdirSync(OUT, { recursive: true });
-  const act = await latestActivity();
-  for (const mode of ['light', 'dark']) {
-    const unit = await microUnit(THEMES[mode]);
-    const files = [[`intro-${mode}.svg`, await introSlice(mode, act, unit)]];
-    for (const [i, item] of WORK.entries()) {
-      files.push([`${item.file ?? `work-${item.id}`}-${mode}.svg`, await workSlice(item, i, mode, unit)]);
-    }
-    for (const [file, svg] of files) {
-      writeFileSync(join(OUT, file), svg);
-      const height = svg.match(/height="(\d+)"/)[1];
-      console.log(`${file.padEnd(30)} ${W}x${height}  ${(Buffer.byteLength(svg) / 1024).toFixed(1)} KB`);
-    }
+  mkdirSync(ASSETS, { recursive: true });
+  const write = (file, content) => writeFileSync(join(ASSETS, file), content);
+  const missing = STACK.filter((key) => !icons[key]);
+  if (missing.length) console.warn(`simple-icons is missing: ${missing.join(', ')}`);
+
+  let calendar = null;
+  try {
+    calendar = await fetchCalendar();
+  } catch (err) {
+    console.warn(`Contributions query failed, keeping the previous heatmap: ${err.message}`);
   }
+
+  let pinned;
+  try {
+    pinned = pinnedBlock(await fetchPinned());
+  } catch (err) {
+    console.warn(`Pinned query failed, keeping the previous list: ${err.message}`);
+    pinned = previousPinned();
+  }
+
+  for (const mode of Object.keys(THEMES)) {
+    write(`header-${mode}.svg`, await header(mode));
+    write(`stack-${mode}.svg`, await stack(mode));
+    if (calendar) write(`contributions-${mode}.svg`, await heatmap(mode, calendar));
+  }
+  writeFileSync(README, readme(pinned));
+  console.log(`Rendered header, stack${calendar ? ', contributions' : ''} and README.md`);
 }
 
 main().catch((err) => {
