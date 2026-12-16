@@ -14,7 +14,7 @@
 
 #### Languages
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/languages-dark.svg"><img src="./assets/languages-light.svg" width="100%" align="top" alt="Languages by bytes of code: TypeScript 60.2%, Rust 30.3%, JavaScript 7.9%, CSS 1.6%, Python 0.1%."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/languages-dark.svg"><img src="./assets/languages-light.svg" width="100%" align="top" alt="Languages by bytes of code: TypeScript 60.1%, Rust 30.3%, JavaScript 7.9%, CSS 1.6%, Python 0.1%."></picture>
 
 #### Recent activity
 
