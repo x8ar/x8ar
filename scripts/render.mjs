@@ -1,5 +1,5 @@
-// Renders the GitHub profile: three SVG images (header, stack, languages) in
-// light and dark variants into assets/, and README.md with the pinned
+// Renders the GitHub profile: four SVG images (header, stack, portfolio,
+// languages) in light and dark variants into assets/, and README.md with the pinned
 // repositories and recent activity as plain markdown. Text is drawn with
 // Satori so the SVGs carry their own glyph outlines; everything else is
 // hand-written SVG.
@@ -32,6 +32,7 @@ const INTRO =
   'Web applications built end to end, from the data model to the interface, with TypeScript, ' +
   'Next.js and PostgreSQL. Planning comes before code: clear requirements, readable architecture ' +
   'and systems that stay easy to maintain. Driven by curiosity about how each part works inside.';
+const PORTFOLIO = 'https://armandoalguera.pages.dev/';
 const LINKEDIN = 'https://www.linkedin.com/in/armando-arroliga-37098034b/';
 
 const STACK = [
@@ -253,6 +254,34 @@ async function stack(mode) {
     title: `Stack: ${used.map((i) => i.title).join(', ')}.`,
     css: '@keyframes in{from{opacity:0}to{opacity:1}}.i{animation:in .6s ease-out both}',
     body: panel(t.bg, STACK_H, 'bottom') + items.join(''),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Portfolio link
+// ---------------------------------------------------------------------------
+
+const PORTFOLIO_H = 132;
+const PORTFOLIO_TEXT = new URL(PORTFOLIO).host;
+
+// The address is the largest text after the name, so it still reads on a
+// phone, where the image is about a quarter of its size. The arrow is the one
+// the site uses for links that leave the page.
+async function portfolio(mode) {
+  const t = THEMES[mode];
+  const size = 60;
+  const label = await glyphs(PORTFOLIO_TEXT, {
+    w: W - MARGIN * 2, h: size + 8, size, weight: 700, family: 'Archivo Narrow', lineHeight: 1, color: t.ink,
+  });
+  const arrowX = MARGIN + label.width + 46;
+  return svgDoc({
+    height: PORTFOLIO_H,
+    title: `Portfolio: ${PORTFOLIO_TEXT}`,
+    body:
+      panel(t.bg, PORTFOLIO_H) +
+      place((MARGIN - label.left).toFixed(1), (PORTFOLIO_H - size) / 2, label.inner) +
+      `<path transform="translate(${arrowX.toFixed(1)} ${PORTFOLIO_H / 2 + 2}) rotate(-45) scale(1.9) translate(-12 -12)" ` +
+      `d="M1 12H21M12 3L21 12L12 21" fill="none" stroke="${RED}" stroke-width="3"/>`,
   });
 }
 
@@ -514,6 +543,8 @@ function readme({ pinned, activity, languagesText }) {
   return [
     `<p>${picture('header', `${NAME}. ${ROLE}. ${AFFILIATION}. ${INTRO}`)}` +
       `${picture('stack', `Stack: ${STACK.filter((k) => icons[k]).map((k) => icons[k].title).join(', ')}.`)}</p>`,
+    '#### Portfolio',
+    `<a href="${PORTFOLIO}">${picture('portfolio', `Portfolio: ${PORTFOLIO_TEXT}`)}</a>`,
     '#### Pinned',
     block('pinned', pinned),
     '#### Languages',
@@ -521,7 +552,7 @@ function readme({ pinned, activity, languagesText }) {
     '#### Recent activity',
     block('activity', activity),
     '#### Contact',
-    `[LinkedIn](${LINKEDIN})\n<!-- Portfolio: add the link here once it is live. -->`,
+    `[Portfolio](${PORTFOLIO}) · [LinkedIn](${LINKEDIN})`,
     '',
   ].join('\n\n');
 }
@@ -566,11 +597,12 @@ async function main() {
   for (const mode of Object.keys(THEMES)) {
     write(`header-${mode}.svg`, await header(mode));
     write(`stack-${mode}.svg`, await stack(mode));
+    write(`portfolio-${mode}.svg`, await portfolio(mode));
     if (shares) write(`languages-${mode}.svg`, await languages(mode, shares));
   }
   const languagesText = shares ? languagesAlt(shares) : previousLanguagesText();
   writeFileSync(README, readme({ pinned, activity, languagesText }));
-  console.log(`Rendered header, stack${shares ? ', languages' : ''} and README.md`);
+  console.log(`Rendered header, stack, portfolio${shares ? ', languages' : ''} and README.md`);
 }
 
 main().catch((err) => {
