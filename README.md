@@ -19,11 +19,11 @@
 #### Recent activity
 
 <!-- activity:start -->
+- Opened pull request [#73](https://github.com/x8ar/elepe/pull/73) in [elepe](https://github.com/x8ar/elepe) · Dec 16
 - Opened pull request [#72](https://github.com/x8ar/elepe/pull/72) in [elepe](https://github.com/x8ar/elepe) · Dec 15
 - Opened pull request [#210](https://github.com/Josuedcm03/justifia/pull/210) in [justifia](https://github.com/Josuedcm03/justifia) · Dec 8
 - Merged 2 pull requests in [justifia](https://github.com/Josuedcm03/justifia) · Dec 7
 - Pushed to [justifia](https://github.com/Josuedcm03/justifia) · Dec 7
-- Merged 2 pull requests in [justifia](https://github.com/Josuedcm03/justifia) · Nov 30
 <!-- activity:end -->
 
 #### Contact
