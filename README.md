@@ -14,16 +14,16 @@
 
 #### Languages
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/languages-dark.svg"><img src="./assets/languages-light.svg" width="100%" align="top" alt="Languages by bytes of code: TypeScript 60.1%, Rust 30.3%, JavaScript 7.9%, CSS 1.6%, Python 0.1%."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/languages-dark.svg"><img src="./assets/languages-light.svg" width="100%" align="top" alt="Languages by bytes of code: TypeScript 66.3%, Rust 25.2%, JavaScript 6.8%, CSS 1.7%, Python 0.1%."></picture>
 
 #### Recent activity
 
 <!-- activity:start -->
+- Pushed 38 commits to [elepe](https://github.com/x8ar/elepe) · Dec 17
+- Merged 6 pull requests in [elepe](https://github.com/x8ar/elepe) · Dec 17
 - Opened pull request [#73](https://github.com/x8ar/elepe/pull/73) in [elepe](https://github.com/x8ar/elepe) · Dec 16
 - Opened pull request [#72](https://github.com/x8ar/elepe/pull/72) in [elepe](https://github.com/x8ar/elepe) · Dec 15
 - Opened pull request [#210](https://github.com/Josuedcm03/justifia/pull/210) in [justifia](https://github.com/Josuedcm03/justifia) · Dec 8
-- Merged 2 pull requests in [justifia](https://github.com/Josuedcm03/justifia) · Dec 7
-- Pushed to [justifia](https://github.com/Josuedcm03/justifia) · Dec 7
 <!-- activity:end -->
 
 #### Contact
