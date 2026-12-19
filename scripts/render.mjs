@@ -32,7 +32,7 @@ const INTRO =
   'Web applications built end to end, from the data model to the interface, with TypeScript, ' +
   'Next.js and PostgreSQL. Planning comes before code: clear requirements, readable architecture ' +
   'and systems that stay easy to maintain. Driven by curiosity about how each part works inside.';
-const PORTFOLIO = 'https://armandoalguera.pages.dev/';
+const PORTFOLIO = 'https://armandoalguera.pages.dev/en';
 const LINKEDIN = 'https://www.linkedin.com/in/armando-arroliga-37098034b/';
 
 const STACK = [

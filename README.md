@@ -2,7 +2,7 @@
 
 #### Portfolio
 
-<a href="https://armandoalguera.pages.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/portfolio-dark.svg"><img src="./assets/portfolio-light.svg" width="100%" align="top" alt="Portfolio: armandoalguera.pages.dev"></picture></a>
+<a href="https://armandoalguera.pages.dev/en"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/portfolio-dark.svg"><img src="./assets/portfolio-light.svg" width="100%" align="top" alt="Portfolio: armandoalguera.pages.dev"></picture></a>
 
 #### Pinned
 
@@ -28,5 +28,5 @@
 
 #### Contact
 
-[Portfolio](https://armandoalguera.pages.dev/) · [LinkedIn](https://www.linkedin.com/in/armando-arroliga-37098034b/)
+[Portfolio](https://armandoalguera.pages.dev/en) · [LinkedIn](https://www.linkedin.com/in/armando-arroliga-37098034b/)
 
