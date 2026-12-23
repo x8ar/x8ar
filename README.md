@@ -14,15 +14,15 @@
 
 #### Languages
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/languages-dark.svg"><img src="./assets/languages-light.svg" width="100%" align="top" alt="Languages by bytes of code: TypeScript 61.1%, Rust 31.1%, JavaScript 6.1%, CSS 1.6%, Python 0.0%."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/languages-dark.svg"><img src="./assets/languages-light.svg" width="100%" align="top" alt="Languages by bytes of code: TypeScript 59.1%, Rust 33.6%, JavaScript 5.7%, CSS 1.5%, Python 0.0%."></picture>
 
 #### Recent activity
 
 <!-- activity:start -->
-- Merged 2 pull requests in [elepe](https://github.com/x8ar/elepe) · Dec 22
-- Merged 25 pull requests in [elepe](https://github.com/x8ar/elepe) · Dec 21
-- Pushed 12 commits to [elepe](https://github.com/x8ar/elepe) · Dec 21
-- Released [v1.0.0](https://github.com/x8ar/elepe/releases/tag/v1.0.0) in [elepe](https://github.com/x8ar/elepe) · Dec 21
+- Merged 28 pull requests in [elepe](https://github.com/x8ar/elepe) · Dec 22
+- Pushed 39 commits to [elepe](https://github.com/x8ar/elepe) · Dec 22
+- Merged 6 pull requests in [elepe](https://github.com/x8ar/elepe) · Dec 21
+- Pushed 21 commits to [elepe](https://github.com/x8ar/elepe) · Dec 21
 - Pushed 6 commits to [elepe](https://github.com/x8ar/elepe) · Dec 20
 <!-- activity:end -->
 
