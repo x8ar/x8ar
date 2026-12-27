@@ -19,9 +19,9 @@
 #### Recent activity
 
 <!-- activity:start -->
-- Merged 38 pull requests in [elepe](https://github.com/x8ar/elepe) · Dec 25
-- Pushed 21 commits to [elepe](https://github.com/x8ar/elepe) · Dec 25
-- Pushed 10 commits to [elepe](https://github.com/x8ar/elepe) · Dec 24
+- Pushed 80 commits to [elepe](https://github.com/x8ar/elepe) · Dec 25
+- Merged 27 pull requests in [elepe](https://github.com/x8ar/elepe) · Dec 25
+- Pushed 5 commits to [elepe](https://github.com/x8ar/elepe) · Dec 24
 <!-- activity:end -->
 
 #### Contact
