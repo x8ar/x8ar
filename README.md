@@ -14,14 +14,14 @@
 
 #### Languages
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/languages-dark.svg"><img src="./assets/languages-light.svg" width="100%" align="top" alt="Languages by bytes of code: TypeScript 53.7%, Rust 39.3%, JavaScript 5.2%, CSS 1.3%, PowerShell 0.3%, Other 0.2%."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/languages-dark.svg"><img src="./assets/languages-light.svg" width="100%" align="top" alt="Languages by bytes of code: TypeScript 50.5%, Rust 42.8%, JavaScript 4.8%, CSS 1.3%, PowerShell 0.5%, Other 0.1%."></picture>
 
 #### Recent activity
 
 <!-- activity:start -->
-- Pushed 92 commits to [elepe](https://github.com/x8ar/elepe) · Dec 25
-- Merged 27 pull requests in [elepe](https://github.com/x8ar/elepe) · Dec 25
-- Pushed 5 commits to [elepe](https://github.com/x8ar/elepe) · Dec 24
+- Pushed 34 commits to [elepe](https://github.com/x8ar/elepe) · Dec 28
+- Merged 24 pull requests in [elepe](https://github.com/x8ar/elepe) · Dec 28
+- Pushed 60 commits to [elepe](https://github.com/x8ar/elepe) · Dec 25
 <!-- activity:end -->
 
 #### Contact
